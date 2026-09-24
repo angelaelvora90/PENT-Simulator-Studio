@@ -10,7 +10,8 @@
     "preview": "vite preview --host",
     "selftest": "node scripts/selftest.mjs",
     "netarch": "node netarch/server.js",
-    "test": "node --test netarch/test/*.test.js"
+    "flyer": "node flyer/server.js",
+    "test": "node --test netarch/test/*.test.js flyer/test/*.test.js"
   },
   "dependencies": {
     "fast-xml-parser": "^4.5.3",

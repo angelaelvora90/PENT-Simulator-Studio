@@ -8,6 +8,7 @@ ne quitte la machine.
 |---|---|---|---|---|
 | 🗺️ | **[NetMap Visualizer](netmap.md)** | Transforme un export **XML Nmap** en carte topologique interactive avec diagnostic de vulnérabilités | React 18 · Vite · Tailwind · vis-network | [`netmap.md`](netmap.md) |
 | 📐 | **[NetArch](netarch/README.md)** | **Studio de conception** : on dessine l'architecture (zones, VLAN, pare-feu) puis l'app applique un **audit de sécurité noté /100** | ES modules natifs · SVG · 0 dépendance | [`netarch/README.md`](netarch/README.md) |
+| 🎨 | **[Studio de flyers](flyer/README.md)** | **6 maquettes de flyer** (Ndop + 5 univers) partageant **la même structure**, contenu éditable, export PDF / PNG 300 dpi / HTML | ES modules natifs · SVG · 0 dépendance | [`flyer/README.md`](flyer/README.md) |
 
 Les deux se complètent : **NetArch** pour concevoir et faire valider un plan *avant* déploiement,
 **NetMap** pour confronter le plan à la réalité d'un scan *après* déploiement.
@@ -32,7 +33,13 @@ npm run selftest   # auto-test du parseur et du moteur de risque
 
 ```bash
 npm run netarch    # http://localhost:3000
-npm test           # 60 tests (moteur réseau, audit, front-end via jsdom)
+npm test           # 73 tests (moteur réseau, audit, front-end via jsdom, flyers)
+```
+
+### Studio de flyers — 6 maquettes, une seule structure
+
+```bash
+npm run flyer      # http://localhost:3002
 ```
 
 NetArch n'a **aucune dépendance d'exécution** : `netarch/server.js` est un serveur statique
@@ -53,10 +60,16 @@ netarch/                                               ← NetArch (autonome)
   public/{index.html,styles,js}                        ← application
   test/{net,audit,ui}.test.js                          ← 60 tests
   README.md                                            ← documentation NetArch
+
+flyer/                                                 ← Studio de flyers (autonome)
+  server.js                                            ← serveur statique (port 3002)
+  public/{index.html,styles,js}                        ← application
+  test/flyer.test.js                                   ← 13 tests
+  README.md                                            ← documentation du studio
 ```
 
-Les deux applications sont volontairement **indépendantes** : NetArch n'est pas construite par
-Vite et n'interfère pas avec le dossier `public/` de NetMap.
+Les trois applications sont volontairement **indépendantes** : NetArch et le studio de flyers ne
+sont pas construits par Vite et n'interfèrent pas avec le dossier `public/` de NetMap.
 
 ---
 

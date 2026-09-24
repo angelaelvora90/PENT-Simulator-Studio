@@ -1,0 +1,355 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   flyer.css — La maquette A4 (ou carrée) partagée par les 6 thèmes.
+   ⚠️ Une seule structure HTML pour les 6 thèmes ; seules les variables CSS et
+   quelques finitions `[data-theme="…"]` changent.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+.flyer {
+  /* Dimensions de page pilotées par l'app (A4 = 210 × 297 mm) */
+  width: var(--page-w, 210mm);
+  height: var(--page-h, 297mm);
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 10pt;
+  line-height: 1.45;
+  background-color: var(--bg);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Motif de fond (couche négative : sous le contenu, au-dessus de l'aplat) */
+.flyer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--pattern, none);
+  background-size: var(--pattern-scale, 120px) var(--pattern-scale, 120px);
+  background-position: 0 0;
+  opacity: var(--pattern-opacity, 1);
+}
+
+/* Voile léger pour garantir la lisibilité du texte sur le motif */
+.flyer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--veil, rgba(255, 255, 255, 0));
+}
+
+.flyer * { box-sizing: border-box; }
+
+/* ── Frises décoratives haut et bas ─────────────────────────────────────── */
+.fy-deco {
+  height: 7mm;
+  flex: 0 0 auto;
+  background-image: var(--frieze, none);
+  background-repeat: repeat-x;
+  background-size: 28px 14px;
+  background-position: center;
+}
+.fy-deco.is-empty { height: 3mm; background: var(--accent); opacity: .85; }
+
+/* ── En-tête ────────────────────────────────────────────────────────────── */
+.fy-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8mm;
+  padding: 6mm 12mm 5mm;
+  background: var(--head-bg);
+  border-bottom: 1px solid var(--rule);
+}
+.fy-brandbox { display: flex; align-items: center; gap: 4mm; min-width: 0; }
+.fy-emblem { width: 15mm; height: 15mm; flex: 0 0 auto; color: var(--accent); }
+.fy-emblem svg { width: 100%; height: 100%; display: block; }
+.fy-brand-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15pt;
+  font-weight: 700;
+  letter-spacing: .06em;
+  line-height: 1.1;
+}
+.fy-brand-tag {
+  margin: 1mm 0 0;
+  font-size: 6.8pt;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.fy-badge {
+  flex: 0 0 auto;
+  padding: 2.6mm 4mm;
+  border-radius: calc(var(--radius) + 14px);
+  background: var(--chip-bg);
+  color: var(--chip-ink);
+  font-size: 7pt;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ── Bandeau héros ──────────────────────────────────────────────────────── */
+.fy-hero { flex: 0 0 auto; padding: 11mm 12mm 3mm; }
+.fy-kicker {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  margin: 0 0 4mm;
+  font-size: 7.4pt;
+  font-weight: 700;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.fy-kicker::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.fy-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--title-size);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: var(--title-tracking);
+  text-transform: var(--title-transform);
+}
+.fy-subtitle {
+  margin: 4mm 0 0;
+  max-width: 150mm;
+  font-family: var(--font-display);
+  font-size: 12pt;
+  font-style: italic;
+  line-height: 1.3;
+  color: var(--accent-2);
+}
+.fy-lead {
+  margin: 4mm 0 0;
+  max-width: 155mm;
+  font-size: 8.6pt;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+/* ── Section prestations ────────────────────────────────────────────────── */
+.fy-services { flex: 1 1 auto; padding: 4mm 12mm 2mm; display: flex; flex-direction: column; }
+.fy-section-title {
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+  margin: 0 0 5mm;
+  font-family: var(--font-display);
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.fy-section-title::after { content: ''; flex: 1; height: 1px; background: var(--rule); }
+
+.fy-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5mm;
+}
+.fy-card {
+  display: flex;
+  gap: 4mm;
+  padding: 5.5mm;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.fy-icon {
+  flex: 0 0 auto;
+  width: 11mm;
+  height: 11mm;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  border: 1px solid var(--panel-border);
+  border-radius: calc(var(--radius) + 10px);
+}
+.fy-icon svg { width: 6.5mm; height: 6.5mm; }
+.fy-card h3 {
+  margin: .5mm 0 2mm;
+  font-family: var(--font-display);
+  font-size: 10.5pt;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.fy-card p { margin: 0; font-size: 7.9pt; line-height: 1.55; color: var(--ink-soft); }
+
+/* ── Appel à l'action ───────────────────────────────────────────────────── */
+.fy-cta {
+  flex: 0 0 auto;
+  margin: 6mm 12mm 0;
+  padding: 6.5mm 7mm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8mm;
+  border-radius: calc(var(--radius) + 6px);
+  background: var(--chip-bg);
+  color: var(--chip-ink);
+  box-shadow: var(--shadow);
+}
+.fy-cta h3 {
+  margin: 0 0 2mm;
+  font-family: var(--font-display);
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.fy-cta p { margin: 0; max-width: 105mm; font-size: 8.2pt; line-height: 1.5; opacity: .88; }
+.fy-btn {
+  flex: 0 0 auto;
+  padding: 4mm 6mm;
+  border-radius: calc(var(--radius) + 14px);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 8.4pt;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ── Pied de page / contact ─────────────────────────────────────────────── */
+.fy-foot {
+  flex: 0 0 auto;
+  margin-top: 7mm;
+  padding: 6mm 12mm 5mm;
+  background: var(--foot-bg);
+  color: var(--foot-ink, var(--ink));
+  border-top: 1px solid var(--rule);
+}
+.fy-contact {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4mm;
+}
+.fy-contact span {
+  display: block;
+  margin-bottom: 1.2mm;
+  font-size: 6.4pt;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--foot-accent, var(--accent));
+}
+.fy-contact strong { display: block; font-size: 8.6pt; font-weight: 600; word-break: break-word; }
+.fy-note {
+  margin: 5mm 0 0;
+  font-size: 6.8pt;
+  letter-spacing: .04em;
+  color: var(--foot-ink-soft, var(--ink-soft));
+  opacity: .9;
+  text-align: center;
+}
+
+/* ═══ FINITIONS PROPRES À CHAQUE THÈME (structure identique) ══════════════ */
+
+/* Ndop Royal — encadrement intérieur au filet crème */
+.flyer[data-theme='ndop'] { --veil: rgba(9, 20, 56, .18); }
+.flyer[data-theme='ndop'] .fy-card { border-width: 1px; background: rgba(9, 20, 56, .66); }
+.flyer[data-theme='ndop'] .fy-title { color: #f7f4ea; }
+.flyer[data-theme='ndop'] .fy-hero { padding-top: 12mm; }
+
+/* Terre & Bogolan — cadres marqués, esprit tissu */
+.flyer[data-theme='terre'] { --veil: rgba(255, 250, 235, .35); }
+.flyer[data-theme='terre'] .fy-card { border-width: 2px; }
+.flyer[data-theme='terre'] .fy-icon { border-width: 2px; }
+.flyer[data-theme='terre'] .fy-section-title::before {
+  content: '◄';
+  color: var(--accent);
+  font-size: 7pt;
+}
+
+/* Or Asante — filets doubles et dorures */
+.flyer[data-theme='asante'] .fy-head { border-bottom: 3px double var(--accent); }
+.flyer[data-theme='asante'] .fy-card { border-top: 2px solid var(--accent); }
+.flyer[data-theme='asante'] .fy-title { color: var(--accent); }
+.flyer[data-theme='asante'] .fy-badge { border-radius: 0; }
+.flyer[data-theme='asante'] .fy-btn { border-radius: 0; }
+
+/* Savane Douce — pastilles d'icônes pleines, esprit doux */
+.flyer[data-theme='savane'] .fy-icon {
+  background: rgba(124, 148, 69, .16);
+  border-color: transparent;
+}
+.flyer[data-theme='savane'] .fy-kicker { color: var(--accent); }
+
+/* Horizon Corporate — liseré d'accent, très lisible */
+.flyer[data-theme='horizon'] .fy-card {
+  border-left: 3px solid var(--accent);
+  box-shadow: none;
+}
+.flyer[data-theme='horizon'] .fy-icon { border-color: transparent; background: #e8f1f8; }
+.flyer[data-theme='horizon'] .fy-cta { background: var(--ink); color: #fff; }
+
+/* Nuit Astrale — halo lumineux */
+.flyer[data-theme='astrale'] .fy-card { box-shadow: var(--shadow), 0 0 0 1px rgba(139, 123, 255, .12) inset; }
+.flyer[data-theme='astrale'] .fy-icon {
+  border-color: transparent;
+  background: rgba(139, 123, 255, .16);
+  color: var(--accent-2);
+}
+.flyer[data-theme='astrale'] .fy-title {
+  background: linear-gradient(100deg, #ffffff 10%, #a99bff 55%, #45e0d0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ── Format carré (réseaux sociaux) : mêmes blocs, mise en page resserrée ─── */
+.flyer[data-format='square'] .fy-deco { height: 5mm; }
+.flyer[data-format='square'] .fy-head { padding: 4mm 10mm 4mm; }
+.flyer[data-format='square'] .fy-emblem { width: 12mm; height: 12mm; }
+.flyer[data-format='square'] .fy-brand-name { font-size: 13pt; }
+.flyer[data-format='square'] .fy-brand-tag { font-size: 6.2pt; }
+.flyer[data-format='square'] .fy-hero { padding: 7mm 10mm 2mm; }
+.flyer[data-format='square'] .fy-kicker { margin-bottom: 3mm; }
+.flyer[data-format='square'] .fy-title { font-size: 30pt; }
+.flyer[data-format='square'] .fy-subtitle { font-size: 9.5pt; margin-top: 3mm; }
+.flyer[data-format='square'] .fy-lead { font-size: 7.6pt; margin-top: 3mm; max-width: 170mm; }
+.flyer[data-format='square'] .fy-services { padding: 3mm 10mm 2mm; }
+.flyer[data-format='square'] .fy-section-title { margin-bottom: 3.5mm; font-size: 8.4pt; }
+.flyer[data-format='square'] .fy-grid { gap: 4mm; }
+.flyer[data-format='square'] .fy-card { padding: 4.5mm; gap: 3mm; }
+.flyer[data-format='square'] .fy-card h3 { font-size: 9.4pt; }
+.flyer[data-format='square'] .fy-card p { font-size: 7.1pt; }
+.flyer[data-format='square'] .fy-icon { width: 9mm; height: 9mm; }
+.flyer[data-format='square'] .fy-cta { margin: 4mm 10mm 0; padding: 5mm 6mm; }
+.flyer[data-format='square'] .fy-cta h3 { font-size: 11.5pt; }
+.flyer[data-format='square'] .fy-cta p { font-size: 7.4pt; }
+.flyer[data-format='square'] .fy-foot { margin-top: 4mm; padding: 4.5mm 10mm 4mm; }
+.flyer[data-format='square'] .fy-contact strong { font-size: 7.8pt; }
+.flyer[data-format='square'] .fy-note { margin-top: 3.5mm; font-size: 6.4pt; }
+
+/* ── Aperçu à l'écran (zoom d'adaptation) et impression ─────────────────── */
+.flyer { zoom: var(--zoom, 0.52); }
+
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  .studio-chrome { display: none !important; }
+  .stage { display: block !important; padding: 0 !important; min-height: 0 !important; }
+  .flyer-shell { margin: 0 !important; box-shadow: none !important; }
+  .flyer { zoom: 1 !important; }
+}
