@@ -4,11 +4,11 @@ import { SEV_LABELS } from '../lib/risk.js';
 import { IconX, IconCopy, IconCheck, IconChevronRight, IconBug, IconGlobe, IconInfo } from './Icons.jsx';
 
 const SEV_STYLES = {
-  critical: { fg: '#fca5a5', bg: 'rgba(239,68,68,.12)', border: '#ef4444' },
-  high: { fg: '#fdba74', bg: 'rgba(249,115,22,.12)', border: '#f97316' },
-  medium: { fg: '#fcd34d', bg: 'rgba(245,158,11,.12)', border: '#f59e0b' },
-  low: { fg: '#fde047', bg: 'rgba(234,179,8,.10)', border: '#eab308' },
-  info: { fg: '#93c5fd', bg: 'rgba(59,130,246,.10)', border: '#3b82f6' },
+  critical: { fg: '#9f1239', bg: '#fff1f2', border: '#fda4af' },
+  high: { fg: '#9a3412', bg: '#fff7ed', border: '#fdba74' },
+  medium: { fg: '#854d0e', bg: '#fefce8', border: '#facc15' },
+  low: { fg: '#713f12', bg: '#fefce8', border: '#fde047' },
+  info: { fg: '#1e40af', bg: '#eff6ff', border: '#93c5fd' },
 };
 
 const STATE_STYLES = {

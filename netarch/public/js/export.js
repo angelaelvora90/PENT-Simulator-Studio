@@ -117,6 +117,17 @@ export function buildMarkdown() {
   lines.push(`# ${p.name || 'Architecture réseau'}`);
   if (p.company) lines.push(`\n**Entreprise / client :** ${p.company}`);
   if (p.author) lines.push(`**Auteur :** ${p.author}`);
+  const environments = {
+    office: 'Bureau',
+    campus: 'Campus',
+    datacenter: 'Centre de données',
+    industrial: 'Site industriel',
+    cloud: 'Cloud',
+    other: 'Autre',
+  };
+  if (p.scenario) {
+    lines.push(`**Scénario :** ${environments[p.scenario.environment] || 'Autre'} · ${p.scenario.location || 'Lieu non renseigné'} · ${p.scenario.at || 'Date non renseignée'}`);
+  }
   lines.push(`**Généré le :** ${now} · BantuCrea Studio — NetArch`);
 
   lines.push('\n## 1. Vue d’ensemble\n');
@@ -131,24 +142,38 @@ export function buildMarkdown() {
   lines.push(`| _Hors zone_ | — | — | ${loose.length} | — |`);
 
   lines.push('\n## 2. Inventaire des équipements\n');
-  lines.push('| Équipement | Type | Zone | Adresse IP | VLAN | Statut | Ports exposés |');
-  lines.push('|---|---|---|---|---|---|---|');
+  lines.push('| Équipement | Type | Zone | Adresse IP | VLAN | Statut | Ports historiques | Interface | Préfixe | MAC | Passerelle | DNS | Services simulés |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const n of p.nodes) {
-    lines.push(`| ${n.name} | ${deviceMeta(n.type).label} | ${zoneOf(n, p.zones)?.name || '—'} | ${n.ip || '—'} | ${n.vlan || '—'} | ${n.status || 'up'} | ${n.exposedPorts || '—'} |`);
+    lines.push(`| ${n.name} | ${deviceMeta(n.type).label} | ${zoneOf(n, p.zones)?.name || '—'} | ${n.ip || '—'} | ${n.vlan || '—'} | ${n.status || 'up'} | ${n.exposedPorts || '—'} | ${n.interfaceName || 'eth0'} | ${n.cidr || '—'} | ${n.mac || '—'} | ${n.gateway || '—'} | ${n.dns || '—'} | ${n.services || '—'} |`);
   }
 
   lines.push('\n## 3. Liaisons\n');
-  lines.push('| De | Vers | Support | Débit | VLAN | État |');
-  lines.push('|---|---|---|---|---|---|');
+  lines.push('| De | Vers | Support | Débit | Mode VLAN | VLAN autorisés / access | MTU | Latence (ms) | Protection documentée | État |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|');
   for (const l of p.links) {
     const a = p.nodes.find((n) => n.id === l.a)?.name || '?';
     const b = p.nodes.find((n) => n.id === l.b)?.name || '?';
-    lines.push(`| ${a} | ${b} | ${MEDIA_MAP[l.media]?.label || l.media} | ${l.speed || '—'} | ${l.vlan || '—'} | ${l.state || 'up'} |`);
+    lines.push(`| ${a} | ${b} | ${MEDIA_MAP[l.media]?.label || l.media} | ${l.speed || '—'} | ${l.vlanMode || 'access'} | ${l.vlan || '—'} | ${l.mtu ?? 1500} | ${l.latencyMs ?? 1} | ${l.security || 'Non renseignée'} | ${l.state || 'up'} |`);
+  }
+
+  let nextSection = 4;
+  const routedNodes = p.nodes.filter((n) => Array.isArray(n.routes) && n.routes.length);
+  if (routedNodes.length) {
+    lines.push(`\n## ${nextSection++}. Routage statique\n`);
+    for (const node of routedNodes) {
+      lines.push(`\n### ${node.name}\n`);
+      lines.push('| Réseau destination | Prochain saut | Métrique |');
+      lines.push('|---|---|---|');
+      for (const route of node.routes) {
+        lines.push(`| ${route.destination || '—'} | ${route.nextHop || '—'} | ${route.metric ?? 1} |`);
+      }
+    }
   }
 
   const firewalls = p.nodes.filter((n) => n.type === 'firewall');
   if (firewalls.length) {
-    lines.push('\n## 4. Politique de filtrage\n');
+    lines.push(`\n## ${nextSection++}. Politique de filtrage\n`);
     for (const fw of firewalls) {
       lines.push(`\n### ${fw.name}\n`);
       if (!(fw.rules || []).length) { lines.push('_Aucune règle : refus par défaut sur tous les flux._'); continue; }
@@ -161,13 +186,30 @@ export function buildMarkdown() {
     }
   }
 
-  lines.push(`\n## 5. Audit de conformité — score ${audit.score}/100\n`);
+  lines.push(`\n## ${nextSection}. Audit de conformité — score ${audit.score}/100\n`);
   if (!audit.findings.length) lines.push('Aucune anomalie détectée.');
   else {
     lines.push('| Gravité | Constat | Recommandation |');
     lines.push('|---|---|---|');
     for (const f of audit.findings) {
       lines.push(`| ${f.severity} | ${f.title} | ${f.detail.replace(/\|/g, '/')} |`);
+    }
+  }
+  const scheduled = [
+    ...p.nodes.map((entity) => ({ name: entity.name, periods: entity.availability || [] })),
+    ...p.links.map((link) => ({
+      name: `${p.nodes.find((node) => node.id === link.a)?.name || '?'} ↔ ${p.nodes.find((node) => node.id === link.b)?.name || '?'}`,
+      periods: link.availability || [],
+    })),
+  ].filter(({ periods }) => periods.length);
+  if (scheduled.length) {
+    lines.push('\n## Disponibilités planifiées\n');
+    lines.push('| Équipement / liaison | Début inclus | Fin exclue | État prévu |');
+    lines.push('|---|---|---|---|');
+    for (const { name, periods } of scheduled) {
+      for (const period of periods) {
+        lines.push(`| ${name} | ${period.start || '—'} | ${period.end || '—'} | ${period.state === 'down' ? 'Hors service' : 'Actif'} |`);
+      }
     }
   }
   lines.push('\n---\n_Document généré automatiquement par BantuCrea Studio — NetArch._');

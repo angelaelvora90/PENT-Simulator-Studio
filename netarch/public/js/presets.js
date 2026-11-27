@@ -12,7 +12,22 @@ function zone(id, name, x, y, w, h, color, cidr = '', vlan = '') {
   return { id, name, x, y, w, h, color, cidr, vlan };
 }
 function link(a, b, media = 'copper', speed = '1 Gb/s', vlan = '', state = 'up', note = '') {
-  return { id: `l${a}-${b}`, a, b, media, speed, vlan, state, note };
+  const vlanMode = media === 'trunk' || vlan === 'trunk' ? 'trunk' : 'access';
+  const physicalMedia = media === 'trunk' ? 'copper' : media === 'fiber' ? 'fiber-mm' : media;
+  return {
+    id: `l${a}-${b}`,
+    a,
+    b,
+    media: physicalMedia,
+    speed,
+    vlanMode,
+    vlan: vlan === 'trunk' ? '' : vlan,
+    mtu: 1500,
+    latencyMs: 1,
+    security: physicalMedia === 'vpn' ? 'ipsec' : '',
+    state,
+    note,
+  };
 }
 
 /** PME — siège unique, 40 postes, DMZ filtrée, segmentation Wi-Fi/IoT. */
@@ -20,7 +35,7 @@ export function presetPme() {
   return {
     name: 'PME — Siège 40 postes',
     company: 'Exemple PME',
-    author: 'BantuCrea Studio',
+    author: 'NTACE',
     zones: [
       zone('z-dmz', 'DMZ', 40, 470, 360, 260, '#ef4444', '10.0.3.0/24', '30'),
       zone('z-srv', 'Serveurs', 430, 470, 570, 260, '#3b82f6', '10.0.2.0/24', '20'),
@@ -100,7 +115,7 @@ export function presetMultiSites() {
   return {
     name: 'Multi-sites — Siège + Agence (VPN)',
     company: 'Exemple multi-sites',
-    author: 'BantuCrea Studio',
+    author: 'NTACE',
     zones: [
       zone('z-siege', 'Siège — Douala', 40, 300, 700, 400, '#3b82f6', '10.10.0.0/24', '10'),
       zone('z-agence', 'Agence — Yaoundé', 800, 300, 600, 400, '#22c55e', '10.20.0.0/24', '10'),
@@ -157,7 +172,7 @@ export function presetAuditDemo() {
   return {
     name: 'Démo audit — schéma à corriger',
     company: 'Exemple volontairement non conforme',
-    author: 'BantuCrea Studio',
+    author: 'NTACE',
     zones: [
       zone('z-lan', 'LAN', 40, 320, 640, 300, '#22c55e', '192.168.1.0/24', '10'),
       zone('z-srv', 'Serveurs', 720, 320, 620, 300, '#3b82f6', '192.168.1.0/24', '20'),

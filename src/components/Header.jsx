@@ -17,9 +17,11 @@ export default function Header({ hasData, onFiles, onReset, metas }) {
         </div>
       </div>
 
-      <span className="ml-2 hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 md:inline-flex">
-        <IconLock className="h-3 w-3" /> 100 % local — aucune donnée transmise
-      </span>
+      {hasData && (
+        <span className="ml-2 hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 md:inline-flex">
+          <IconLock className="h-3 w-3" /> 100 % local — aucune donnée transmise
+        </span>
+      )}
 
       {hasData && metas?.length > 0 && (
         <span className="hidden max-w-[34rem] truncate rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-500 lg:block"
@@ -40,12 +42,14 @@ export default function Header({ hasData, onFiles, onReset, metas }) {
             e.target.value = '';
           }}
         />
-        <button
-          onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-500/50 hover:text-sky-300"
-        >
-          <IconUpload className="h-3.5 w-3.5" /> Importer XML
-        </button>
+        {hasData && (
+          <button
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-500/50 hover:text-sky-300"
+          >
+            <IconUpload className="h-3.5 w-3.5" /> Importer XML
+          </button>
+        )}
         {hasData && (
           <button
             onClick={onReset}

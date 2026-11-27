@@ -4,9 +4,9 @@ import 'vis-network/styles/vis-network.css';
 import { buildVisData } from '../lib/graphBuilders.js';
 import { paddedHull, smoothClosedPathCommands, bboxOf } from '../lib/geometry.js';
 import { subnetColor, hexA } from '../lib/subnets.js';
-import { RISK_COLORS, RISK_LABELS, buildNodeSvg } from '../lib/icons.js';
+import { RISK_COLORS, RISK_LABELS } from '../lib/icons.js';
 import { CATEGORIES } from '../lib/classify.js';
-import { IconFocus, IconRefresh, IconLayers } from './Icons.jsx';
+import { IconFocus, IconRefresh, IconLayers, IconChevronDown } from './Icons.jsx';
 
 const BASE_OPTIONS = {
   autoResize: true,
@@ -76,7 +76,7 @@ function drawHulls(ctx, network, hosts) {
     const label = `${subnet} — ${pts.length} hôte${pts.length > 1 ? 's' : ''}`;
     ctx.font = '600 11.5px ui-sans-serif, system-ui, sans-serif';
     const w = ctx.measureText(label).width + 18;
-    ctx.fillStyle = 'rgba(15,23,42,0.92)';
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
     ctx.strokeStyle = hexA(color, 0.5);
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -105,12 +105,13 @@ function GraphButton({ title, onClick, children, active }) {
   );
 }
 
-export default function NetworkGraph({ hosts, selectedId, onSelect, registerApi }) {
+export default function NetworkGraph({ hosts, allHosts, selectedId, filters, onSelect, onQuickFilter, registerApi }) {
   const containerRef = useRef(null);
   const networkRef = useRef(null);
   const dataRef = useRef(null);
   const hostsRef = useRef(hosts);
   const [showHulls, setShowHulls] = useState(true);
+  const [showLegend, setShowLegend] = useState(false);
   const hullsRef = useRef(true);
   const [stabilizing, setStabilizing] = useState(true);
   hostsRef.current = hosts;
@@ -191,13 +192,13 @@ export default function NetworkGraph({ hosts, selectedId, onSelect, registerApi 
 
   // --- Légende ---------------------------------------------------------------
   const legend = useMemo(() => {
-    const cats = [...new Set(hosts.map((h) => h.category.category))];
-    const subnets = [...new Set(hosts.map((h) => h.subnet))].sort();
-    const risks = [...new Set(hosts.map((h) => h.risk.level))].sort(
+    const cats = [...new Set(allHosts.map((h) => h.category.category))];
+    const subnets = [...new Set(allHosts.map((h) => h.subnet))].sort();
+    const risks = [...new Set(allHosts.map((h) => h.risk.level))].sort(
       (a, b) => ['critical', 'high', 'medium', 'low', 'none'].indexOf(a) - ['critical', 'high', 'medium', 'low', 'none'].indexOf(b),
     );
     return { cats, subnets, risks };
-  }, [hosts]);
+  }, [allHosts]);
 
   return (
     <div className="relative h-full w-full">
@@ -233,36 +234,86 @@ export default function NetworkGraph({ hosts, selectedId, onSelect, registerApi 
         </GraphButton>
       </div>
 
-      {/* Légende */}
+      {/* Légende compacte pour garder le schéma dégagé. */}
       {hosts.length > 0 && (
-        <div className="panel absolute bottom-3 left-3 z-20 max-w-[19rem] p-3 text-[11px] shadow-xl animate-fade-in">
-          <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1.5">
-            {legend.risks.map((lvl) => (
-              <span key={lvl} className="flex items-center gap-1.5 text-slate-300">
-                <span className="h-2.5 w-2.5 rounded-full ring-2 ring-slate-900" style={{ background: RISK_COLORS[lvl] }} />
-                {RISK_LABELS[lvl]}
-              </span>
-            ))}
-          </div>
-          <div className="mb-2 flex flex-wrap gap-x-3 gap-y-2 border-t border-slate-800 pt-2">
-            {legend.cats.map((cat) => (
-              <span key={cat} className="flex items-center gap-1.5 text-slate-400">
-                <span
-                  className="inline-block h-4 w-4"
-                  dangerouslySetInnerHTML={{ __html: buildNodeSvg(cat, 'none') }}
-                />
-                {CATEGORIES[cat].label}
-              </span>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-x-2.5 gap-y-1.5 border-t border-slate-800 pt-2">
-            {legend.subnets.map((sn) => (
-              <span key={sn} className="flex items-center gap-1 font-mono text-[10px] text-slate-400">
-                <span className="h-2.5 w-3 rounded-sm border border-dashed" style={{ borderColor: subnetColor(sn), background: hexA(subnetColor(sn), 0.15) }} />
-                {sn}
-              </span>
-            ))}
-          </div>
+        <div className="absolute bottom-3 left-3 z-20">
+          <button
+            type="button"
+            aria-expanded={showLegend}
+            aria-controls="network-legend"
+            onClick={() => setShowLegend((visible) => !visible)}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 shadow-lg backdrop-blur transition hover:border-teal-500 hover:text-teal-800"
+          >
+            <IconLayers className="h-4 w-4 text-teal-700" />
+            Légende
+            <IconChevronDown className={`h-3.5 w-3.5 transition-transform ${showLegend ? 'rotate-180' : ''}`} />
+          </button>
+          {showLegend && (
+            <div
+              id="network-legend"
+              role="region"
+              aria-label="Légende de la carte"
+              className="panel mt-2 max-h-[45vh] w-[min(21rem,calc(100vw-2rem))] overflow-y-auto p-3 text-[11px] shadow-xl animate-fade-in"
+            >
+              <h3 className="mb-2 font-semibold text-slate-700">Niveau de risque</h3>
+              <div className="flex flex-wrap gap-2">
+                {legend.risks.map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    aria-pressed={filters.risks.includes(lvl)}
+                    title={`Afficher les hôtes à risque ${RISK_LABELS[lvl].toLowerCase()}`}
+                    onClick={() => onQuickFilter({ risks: [lvl] })}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 ${
+                      filters.risks.includes(lvl) ? 'bg-teal-100 text-teal-900 ring-1 ring-teal-400' : 'bg-slate-100 text-slate-700 hover:bg-teal-50'
+                    }`}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: RISK_COLORS[lvl] }} />
+                    {RISK_LABELS[lvl]}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 border-t border-slate-200 pt-2">
+                <h3 className="mb-2 font-semibold text-slate-700">Types d’équipements</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {legend.cats.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={filters.q === CATEGORIES[cat].label}
+                      title={`Afficher les équipements : ${CATEGORIES[cat].label}`}
+                      onClick={() => onQuickFilter({ q: CATEGORIES[cat].label })}
+                      className={`rounded-md border px-2 py-1 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 ${
+                        filters.q === CATEGORIES[cat].label ? 'border-teal-400 bg-teal-50 text-teal-900' : 'border-slate-200 bg-white text-slate-600 hover:border-teal-300'
+                      }`}
+                    >
+                      {CATEGORIES[cat].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-3 border-t border-slate-200 pt-2">
+                <h3 className="mb-2 font-semibold text-slate-700">Sous-réseaux</h3>
+                <div className="flex flex-wrap gap-2">
+                  {legend.subnets.map((sn) => (
+                    <button
+                      key={sn}
+                      type="button"
+                      aria-pressed={filters.q === sn}
+                      title={`Isoler le sous-réseau ${sn}`}
+                      onClick={() => onQuickFilter({ q: sn })}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 ${
+                        filters.q === sn ? 'bg-teal-100 text-teal-900 ring-1 ring-teal-400' : 'bg-slate-100 text-slate-700 hover:bg-teal-50'
+                      }`}
+                    >
+                      <span className="h-2.5 w-3 rounded-sm border border-dashed" style={{ borderColor: subnetColor(sn), background: hexA(subnetColor(sn), 0.15) }} />
+                      {sn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Header from './components/Header.jsx';
 import DropZone from './components/DropZone.jsx';
 import StatsBar from './components/StatsBar.jsx';
 import FilterBar from './components/FilterBar.jsx';
-import NetworkGraph from './components/NetworkGraph.jsx';
 import HostDrawer from './components/HostDrawer.jsx';
+
+const NetworkGraph = lazy(() => import('./components/NetworkGraph.jsx'));
 import { DEFAULT_FILTERS, hostMatches } from './lib/filters.js';
 import {
   download,
@@ -149,6 +150,11 @@ export default function App() {
     showToast('Session effacée — les données restaient uniquement dans ce navigateur.');
   }, [showToast]);
 
+  const applyQuickFilter = useCallback((patch) => {
+    setFilters({ ...DEFAULT_FILTERS, ...patch });
+    setSelectedId(null);
+  }, []);
+
   // --- Filtres -----------------------------------------------------------------
   const hosts = data?.hosts || [];
   const filteredHosts = useMemo(
@@ -254,7 +260,7 @@ export default function App() {
 
       {ready && (
         <>
-          <StatsBar hosts={hosts} displayed={filteredHosts.length} />
+          <StatsBar hosts={hosts} displayed={filteredHosts.length} onQuickFilter={applyQuickFilter} />
           <FilterBar
             filters={filters}
             onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
@@ -263,12 +269,17 @@ export default function App() {
             exporting={exporting}
           />
           <main className="relative min-h-0 flex-1">
-            <NetworkGraph
-              hosts={filteredHosts}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              registerApi={(api) => (graphApiRef.current = api)}
-            />
+            <Suspense fallback={<div className="absolute inset-0 grid place-items-center text-xs text-slate-400">Chargement de la carte réseau…</div>}>
+              <NetworkGraph
+                hosts={filteredHosts}
+                allHosts={hosts}
+                selectedId={selectedId}
+                filters={filters}
+                onSelect={setSelectedId}
+                onQuickFilter={applyQuickFilter}
+                registerApi={(api) => (graphApiRef.current = api)}
+              />
+            </Suspense>
             {selectedHost && (
               <HostDrawer host={selectedHost} onClose={() => setSelectedId(null)} />
             )}

@@ -36,8 +36,15 @@ npm test           # 60 tests (moteur réseau, audit, front-end complet via jsdo
 - **26 équipements** répartis en 7 familles : bordure/externe, sécurité, réseau & distribution,
   serveurs & données, sans-fil, postes & objets, sites & énergie. Icônes SVG dessinées à la main.
 - **Zones / VLAN** : rectangles colorés redimensionnables, chacun portant son préfixe CIDR et son VLAN.
-- **Liaisons typées** : fibre, cuivre, trunk 802.1Q, sans-fil, tunnel VPN, liaison spécialisée —
-  avec débit, VLAN et état *up/down*. Les flux s'animent sur les liaisons actives.
+  Des formulaires permettent de créer des réseaux nommés depuis le projet ou le calculateur d’adressage.
+- **Inventaire guidé** : ajoutez depuis un formulaire un équipement nommé, son type, son IP, son réseau
+  et son point de raccordement ; une liaison est dessinée automatiquement et l’inventaire reste consultable.
+  Si la zone n’a plus d’espace libre, l’ajout est refusé avec une indication pour éviter de chevaucher un autre réseau.
+- **Liaisons typées** : choisissez d’abord le support dans le sélecteur au-dessus du schéma
+  (cuivre, fibre multimode/monomode, Wi-Fi, VPN ou WAN spécialisé), puis tirez le petit cercle
+  d’un équipement vers l’autre. Le support choisi s’applique à la nouvelle liaison et reste
+  modifiable dans Propriétés ; le mode VLAN access/trunk est configuré séparément. Les flux
+  s’animent sur les liaisons actives.
 - Canvas infini : panoramique, zoom molette, aimantage à la grille, sélection multiple,
   annulation/rétablissement illimité (60 niveaux), sauvegarde automatique locale.
 - **3 modèles prêts à l'emploi** : PME 40 postes avec DMZ filtrée, multi-sites en VPN IPsec,
@@ -52,12 +59,37 @@ npm test           # 60 tests (moteur réseau, audit, front-end complet via jsdo
   autoriser/refuser, activables individuellement, **refus par défaut** en fin de politique.
 - **Analyseur de trajet** : on choisit une source, une destination et un service — l'application
   calcule le chemin réel dans le schéma et indique où le flux passe et où il est bloqué.
+- **Scénarios datés** : renseignez le type d’environnement, le site et la date/heure, puis planifiez
+  les périodes d’activité ou d’arrêt de chaque équipement et liaison. Le simulateur applique ces
+  plages (début inclus, fin exclue) à la date choisie ; en dehors d’une plage, l’état normal s’applique.
+- **Supports de liaison configurables** : cuivre Ethernet, fibre multimode/monomode, Wi-Fi, WAN ou
+  tunnel VPN logique. Chaque support explique sa portée ou ses contraintes et ses implications de
+  sécurité. Configurez aussi débit nominal, VLAN access/trunk, MTU, latence, disponibilité et protection
+  documentée. Le modèle distingue les VLAN 802.1Q du câble ; ces paramètres ne configurent aucun appareil réel.
+- **Inspection d’équipement** : double-cliquez un équipement pour voir son adressage, interface, voisins,
+  services déclarés, routes et constats d’audit. Le panneau Propriétés permet de modifier l’IP, préfixe,
+  passerelle, DNS, interface, système et services simulés (`tcp/443, udp/53`).
+- **Détails de trafic simulé** : après un test dans le Laboratoire, le double-clic affiche les étapes,
+  décisions des pare-feu, support des liaisons et service demandé. Les ports/services affichés sont ceux
+  déclarés dans la maquette : aucun scan, capture ou paquet n’est effectué.
 - **Audit noté /100** couvrant 14 familles de constats (voir ci-dessous), chaque constat étant
   cliquable pour centrer l'équipement concerné.
+- **Tests de sécurité simulés** : lancez un contrôle de configuration sur le schéma complet ou un
+  équipement. Il analyse uniquement la maquette locale (segmentation, adressage, exposition, filtrage,
+  résilience) : aucun scan ni exploitation réelle n’est lancé.
+- **Plan d’adressage enrichi** : détails CIDR IPv4, validation d’une passerelle, découpage et table
+  regroupée des routes statiques avec vérification du prochain saut.
+- **Rappels de formules** : masque, diffusion, bits hôte, nombre de sous-réseaux et sélection de route.
 
 ### Livrer
 - Export **PNG** (×2), **SVG** vectoriel autonome, **JSON** réimportable,
-  et **rapport Markdown** complet (vue d'ensemble, inventaire, liaisons, politique de filtrage, audit).
+  et **rapport Markdown** complet (vue d'ensemble, inventaire, liaisons, politique de filtrage,
+  audit, contexte et disponibilités planifiées).
+- **Enregistrer** conserve le projet dans le navigateur et ouvre son rapport visuel en pages dédiées :
+  synthèse, adressage et routes, équipements, puis audit. Les textes et tableaux sont lisibles sur mobile
+  comme sur ordinateur. Téléchargez le rapport HTML autonome ou imprimez-le / enregistrez-le en PDF ;
+  l’impression réunit toutes les pages du rapport.
+- Le nom d’auteur par défaut des nouveaux projets est **NTACE** ; il apparaît dans les exports.
 
 ---
 

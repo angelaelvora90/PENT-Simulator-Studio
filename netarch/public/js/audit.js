@@ -3,6 +3,7 @@
 // exposition et règles de pare-feu. Fonctions pures (testables hors navigateur).
 // ─────────────────────────────────────────────────────────────────────────────
 import { cidrInfo, ipInCidr, ipToInt, cidrOverlaps, isValidIPv4, isValidIPv6 } from './net.js';
+import { parseServiceList } from './services.js';
 
 export const SEVERITY = {
   critical: { label: 'Critique', weight: 100 },
@@ -169,6 +170,70 @@ export function evaluateRules(rules = [], srcZone, dstZone, service) {
   return { decision: 'deny', rule: null, defaultDeny: true };
 }
 
+function effectiveState(entity, field, at) {
+  const timestamp = Date.parse(at || '');
+  if (!Number.isFinite(timestamp)) return entity[field] || 'up';
+  const active = (Array.isArray(entity.availability) ? entity.availability : [])
+    .map((period, index) => ({ period, index, start: Date.parse(period.start || ''), end: Date.parse(period.end || '') }))
+    .filter(({ period, start, end }) =>
+      Number.isFinite(start) && Number.isFinite(end) && start <= timestamp && timestamp < end
+        && ['up', 'down'].includes(period.state))
+    .sort((a, b) => a.start - b.start || a.index - b.index)
+    .at(-1);
+  return active?.period.state || entity[field] || 'up';
+}
+
+/** Vérifie le contexte temporel et les plages avant de lancer une simulation. */
+export function validateAvailabilitySchedule(project, at) {
+  const errors = [];
+  if (!at || !Number.isFinite(Date.parse(at))) errors.push('Choisissez une date et une heure valides pour la simulation.');
+  const entities = [
+    ...(project.nodes || []).map((entity) => ({ entity, label: entity.name || 'Équipement' })),
+    ...(project.links || []).map((entity) => ({ entity, label: 'Liaison' })),
+  ];
+  for (const { entity, label } of entities) {
+    const periods = Array.isArray(entity.availability) ? entity.availability : [];
+    const parsed = [];
+    for (const [index, period] of periods.entries()) {
+      const start = Date.parse(period.start || '');
+      const end = Date.parse(period.end || '');
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+        errors.push(`${label} : la période ${index + 1} doit avoir un début et une fin valides, dans cet ordre.`);
+        continue;
+      }
+      if (!['up', 'down'].includes(period.state)) {
+        errors.push(`${label} : l’état de la période ${index + 1} est invalide.`);
+        continue;
+      }
+      parsed.push({ start, end, index });
+    }
+    parsed.sort((a, b) => a.start - b.start);
+    for (let i = 1; i < parsed.length; i++) {
+      if (parsed[i].start < parsed[i - 1].end) {
+        errors.push(`${label} : les périodes ${parsed[i - 1].index + 1} et ${parsed[i].index + 1} se chevauchent.`);
+      }
+    }
+  }
+  return errors;
+}
+
+function bestStaticRoute(node, destinationIp) {
+  const routes = Array.isArray(node.routes) ? node.routes : [];
+  const metric = (route) => {
+    const value = Number(route.metric);
+    return Number.isInteger(value) && value >= 1 ? value : 1;
+  };
+  return routes
+    .filter((route) => {
+      const subnet = cidrInfo(route.destination || '');
+      return subnet.valid && isValidIPv4(route.nextHop) && ipInCidr(destinationIp, subnet.cidr);
+    })
+    .sort((a, b) => {
+      const prefixDiff = cidrInfo(b.destination).prefix - cidrInfo(a.destination).prefix;
+      return prefixDiff || metric(a) - metric(b);
+    })[0] || null;
+}
+
 /**
  * Analyse de traversée : que se passe-t-il entre deux nœuds pour un service donné ?
  * Chaque pare-feu rencontré applique ses règles selon les zones d'origine et de
@@ -225,6 +290,230 @@ export function analyzeReachability(project, fromId, toId, service = 'any') {
         ? `Trajet ${srcZone} → ${dstZone} autorisé de bout en bout.`
         : 'Trajet autorisé de bout en bout.',
   };
+}
+
+/**
+ * Simulates an end-to-end flow using the drawn links, endpoint state,
+ * addressing, VLAN labels and firewall policy. This is a teaching model,
+ * not a packet-level emulator. Routers with configured static routes use
+ * longest-prefix matching and require the selected next hop to be a neighbor.
+ */
+export function simulateNetworkFlow(project, fromId, toId, service = 'icmp', at = project.scenario?.at || '') {
+  const index = indexProject(project);
+  const srcNode = index.byId.get(fromId);
+  const dstNode = index.byId.get(toId);
+  if (!srcNode || !dstNode) {
+    return { reachable: false, verdict: 'unreachable', hops: [], pathLinks: [], message: 'Choisissez une source et une destination existantes.' };
+  }
+  const unavailableEndpoint = [srcNode, dstNode]
+    .find((node) => effectiveState(node, 'status', at) === 'down');
+  if (unavailableEndpoint) {
+    const hop = {
+      node: unavailableEndpoint,
+      zone: index.zoneOfNode.get(unavailableEndpoint.id) || 'hors zone',
+      decision: 'deny',
+      rule: null,
+      defaultDeny: false,
+    };
+    return {
+      reachable: false,
+      verdict: 'denied',
+      hops: [hop],
+      pathNodes: [unavailableEndpoint.id],
+      pathLinks: [],
+      blocked: { node: unavailableEndpoint, link: null },
+      message: `${unavailableEndpoint.name} est hors service à la date simulée.`,
+    };
+  }
+
+  const previous = new Map([[fromId, null]]);
+  const queue = [fromId];
+  let routeFailure = null;
+  while (queue.length) {
+    const id = queue.shift();
+    const node = index.byId.get(id);
+    const routes = Array.isArray(node.routes) ? node.routes : [];
+    let nextHopId = null;
+    if (id !== toId && ['router', 'switchL3'].includes(node.type) && routes.length && isValidIPv4(dstNode.ip)) {
+      const route = bestStaticRoute(node, dstNode.ip || '');
+      if (!route) {
+        routeFailure = { id, message: `${node.name} n’a aucune route statique vers ${dstNode.ip || 'la destination'}.` };
+        continue;
+      }
+      const nextHop = (index.adjacency.get(id) || []).find(({ to, link }) => {
+        const neighbor = index.byId.get(to);
+        return effectiveState(link, 'state', at) !== 'down'
+          && (!neighbor || effectiveState(neighbor, 'status', at) !== 'down')
+          && neighbor?.ip === route.nextHop;
+      });
+      if (!nextHop) {
+        routeFailure = { id, message: `Le prochain saut ${route.nextHop} configuré sur ${node.name} n’est pas un voisin actif directement connecté.` };
+        continue;
+      }
+      nextHopId = nextHop.to;
+    }
+    for (const edge of index.adjacency.get(id) || []) {
+      const next = index.byId.get(edge.to);
+      if (effectiveState(edge.link, 'state', at) === 'down'
+        || (next && effectiveState(next, 'status', at) === 'down')
+        || previous.has(edge.to)) continue;
+      if (nextHopId && edge.to !== nextHopId) continue;
+      previous.set(edge.to, { from: id, link: edge.link });
+      if (edge.to === toId) break;
+      queue.push(edge.to);
+    }
+    if (previous.has(toId)) break;
+  }
+
+  if (!previous.has(toId)) {
+    if (routeFailure) {
+      const pathNodes = [];
+      const pathLinks = [];
+      for (let id = routeFailure.id; id !== null;) {
+        pathNodes.unshift(id);
+        const step = previous.get(id);
+        if (!step) break;
+        pathLinks.unshift(step.link);
+        id = step.from;
+      }
+      const hops = pathNodes.map((id) => ({
+        node: index.byId.get(id),
+        zone: index.zoneOfNode.get(id) || 'hors zone',
+        decision: id === routeFailure.id ? 'deny' : 'allow',
+        rule: null,
+        defaultDeny: false,
+      }));
+      return {
+        reachable: false,
+        verdict: 'denied',
+        hops,
+        pathNodes,
+        pathLinks,
+        blocked: { node: index.byId.get(routeFailure.id), link: null },
+        message: routeFailure.message,
+      };
+    }
+    return { reachable: false, verdict: 'unreachable', hops: [], pathLinks: [], message: 'Aucun chemin actif entre ces équipements : vérifiez les liaisons et les états.' };
+  }
+
+  const path = [];
+  const pathLinks = [];
+  for (let id = toId; id !== null;) {
+    path.unshift(id);
+    const step = previous.get(id);
+    if (!step) break;
+    pathLinks.unshift(step.link);
+    id = step.from;
+  }
+  const hops = path.map((id) => {
+    const node = index.byId.get(id);
+    return { node, zone: index.zoneOfNode.get(id) || 'hors zone', decision: 'allow', rule: null, defaultDeny: false };
+  });
+  const result = {
+    reachable: true,
+    verdict: 'allowed',
+    hops,
+    pathNodes: path,
+    pathLinks,
+    srcZone: index.zoneOfNode.get(fromId) || 'hors zone',
+    dstZone: index.zoneOfNode.get(toId) || 'hors zone',
+    message: '',
+  };
+  const blocked = (message, nodeId = null, linkId = null) => {
+    result.reachable = false;
+    result.verdict = 'denied';
+    result.message = message;
+    result.blocked = { node: nodeId ? index.byId.get(nodeId) : null, link: linkId ? pathLinks.find((link) => link.id === linkId) : null };
+    if (nodeId) {
+      const hop = hops.find((item) => item.node.id === nodeId);
+      if (hop) hop.decision = 'deny';
+    }
+    return result;
+  };
+
+  for (const hop of hops) {
+    const { node } = hop;
+    if (effectiveState(node, 'status', at) === 'down') return blocked(`${node.name} est hors service à la date simulée.`, node.id);
+    if (node.ip && !isValidIPv4(node.ip)) return blocked(`L’adresse IP de ${node.name} est invalide.`, node.id);
+    const zone = zoneOf(node, index.zones);
+    if (node.ip && zone?.cidr) {
+      const subnet = cidrInfo(zone.cidr);
+      if (subnet.valid && !ipInCidr(node.ip, subnet.cidr)) {
+        return blocked(`${node.name} (${node.ip}) est hors du réseau ${subnet.cidr}.`, node.id);
+      }
+    }
+  }
+
+  const hasLayer3Hop = hops.some(({ node }, i) => i > 0 && i < hops.length - 1
+    && ['router', 'switchL3', 'firewall'].includes(node.type));
+  if (srcNode.vlan && dstNode.vlan && srcNode.vlan !== dstNode.vlan && !hasLayer3Hop) {
+    return blocked(`VLAN ${srcNode.vlan} et VLAN ${dstNode.vlan} sont isolés : aucun routeur ou switch L3 ne se trouve sur le chemin.`, dstNode.id);
+  }
+
+  for (let i = 0; i < pathLinks.length; i++) {
+    const link = pathLinks[i];
+    const left = index.byId.get(path[i]);
+    const right = index.byId.get(path[i + 1]);
+    const routedAtEdge = ['router', 'switchL3', 'firewall'].includes(left.type)
+      || ['router', 'switchL3', 'firewall'].includes(right.type);
+    const linkVlans = link.vlan === 'trunk' ? [] : String(link.vlan || '').split(/[,;\s]+/).filter(Boolean);
+    const vlanMode = link.vlanMode || (link.media === 'trunk' || link.vlan === 'trunk' ? 'trunk' : 'access');
+    if (vlanMode === 'trunk' && linkVlans.length) {
+      const disallowed = [left.vlan, right.vlan].filter(Boolean).find((vlan) => !linkVlans.includes(vlan));
+      if (disallowed) {
+        return blocked(`La liaison trunk « ${link.id} » ne transporte pas le VLAN ${disallowed}.`, right.id, link.id);
+      }
+    } else if (vlanMode !== 'trunk' && link.vlan && link.vlan !== 'trunk' && !routedAtEdge) {
+      const endpointVlans = [left.vlan, right.vlan].filter(Boolean);
+      if (endpointVlans.some((vlan) => vlan !== link.vlan)) {
+        return blocked(`La liaison « ${link.id} » transporte le VLAN ${link.vlan}, incompatible avec un équipement du chemin.`, right.id, link.id);
+      }
+    }
+  }
+
+  const l3Index = hops.findIndex(({ node }, i) => i > 0 && i < hops.length - 1
+    && ['router', 'switchL3', 'firewall'].includes(node.type));
+  if (l3Index < 0) {
+    const sourceZone = zoneOf(srcNode, index.zones);
+    const targetZone = zoneOf(dstNode, index.zones);
+    if (sourceZone?.cidr && targetZone?.cidr && sourceZone.cidr !== targetZone.cidr) {
+      return blocked(`Le trafic doit être routé entre ${sourceZone.name} (${sourceZone.cidr}) et ${targetZone.name} (${targetZone.cidr}), mais aucun équipement L3 n’est sur le chemin.`, dstNode.id);
+    }
+  }
+
+  for (const hop of hops) {
+    if (hop.node.type !== 'firewall' || path.length < 2) continue;
+    const decision = evaluateRules(hop.node.rules || [], result.srcZone, result.dstZone, service);
+    hop.decision = decision.decision;
+    hop.rule = decision.rule;
+    hop.defaultDeny = decision.defaultDeny;
+    if (decision.decision === 'deny') {
+      const reason = decision.rule
+        ? `refusé par la règle « ${decision.rule.name} »`
+        : 'refusé par défaut (aucune règle correspondante)';
+      return blocked(`${hop.node.name} ${reason} pour ${service}.`, hop.node.id);
+    }
+  }
+
+  if (service !== 'icmp' && service !== 'any') {
+    const targetServices = parseServiceList(dstNode.services || '');
+    if (!targetServices.valid) {
+      return blocked(`${dstNode.name} contient une déclaration de service invalide.`, dstNode.id);
+    }
+    const requested = /^(tcp|udp)\/(\d{1,5})$/i.exec(service);
+    const declaredPorts = String(dstNode.exposedPorts || '').split(/[\s,;]+/).filter((port) => /^\d{1,5}$/.test(port));
+    if (requested && targetServices.services.length
+      && !targetServices.services.some((entry) => entry.protocol === requested[1].toLowerCase() && entry.port === Number(requested[2]))) {
+      return blocked(`${dstNode.name} ne déclare pas le service ${service} en écoute dans la maquette.`, dstNode.id);
+    }
+    if (requested && !targetServices.services.length && declaredPorts.length
+      && !declaredPorts.includes(requested[2])) {
+      return blocked(`${dstNode.name} ne déclare pas le port ${requested[2]} dans l’inventaire.`, dstNode.id);
+    }
+  }
+
+  result.message = `${srcNode.name} → ${dstNode.name} : trajet ${service} autorisé (${hops.length} équipements).`;
+  return result;
 }
 
 // ── Audit complet ────────────────────────────────────────────────────────────
@@ -293,6 +582,25 @@ export function auditProject(project) {
 
   // 3. Adresses invalides / hors plage de la zone
   for (const n of nodes) {
+    const zone = zoneOf(n, zones);
+    if (n.gateway && !isValidIPv4(n.gateway)) {
+      add({
+        severity: 'medium',
+        title: `Passerelle invalide sur « ${n.name} »`,
+        detail: `« ${n.gateway} » n’est pas une adresse IPv4 valide.`,
+        targets: [n.id],
+        rule: 'invalid-gateway',
+      });
+    } else if (n.gateway && zone?.cidr && !['router', 'switchL3', 'firewall'].includes(n.type)
+      && isValidIPv4(n.gateway) && !ipInCidr(n.gateway, zone.cidr)) {
+      add({
+        severity: 'medium',
+        title: `Passerelle hors zone sur « ${n.name} »`,
+        detail: `${n.gateway} n’appartient pas au réseau ${zone.cidr} de « ${zone.name} ».`,
+        targets: [n.id],
+        rule: 'gateway-out-of-zone',
+      });
+    }
     const ip = (n.ip || '').trim();
     if (!ip) continue;
     if (!isValidIPv4(ip) && !isValidIPv6(ip)) {
@@ -305,7 +613,6 @@ export function auditProject(project) {
       });
       continue;
     }
-    const zone = zoneOf(n, zones);
     if (zone?.cidr && isValidIPv4(ip) && !ipInCidr(ip, zone.cidr)) {
       const info = cidrInfo(zone.cidr);
       add({
@@ -408,10 +715,21 @@ export function auditProject(project) {
 
   // 7. Exposition directe de serveurs depuis Internet
   for (const n of nodes) {
+    const services = parseServiceList(n.services || '');
+    if (!services.valid) {
+      add({
+        severity: 'medium',
+        title: `Déclaration de services invalide sur « ${n.name} »`,
+        detail: 'Utilisez des services au format tcp/443 ou udp/53 pour que les tests de flux les interprètent.',
+        targets: [n.id],
+        rule: 'invalid-service-declaration',
+      });
+    }
     if (categoryOf(n.type) !== 'server') continue;
     const exposed = (n.exposedPorts || '').split(/[\s,;]+/).filter(Boolean);
-    if (!exposed.length) continue;
-    const risky = exposed.filter((p) => RISKY_SERVICES.some((s) => s.ports.includes(p)));
+    const declaredPorts = [...exposed, ...(services.valid ? services.services.map((entry) => String(entry.port)) : [])];
+    if (!declaredPorts.length) continue;
+    const risky = [...new Set(declaredPorts.filter((p) => RISKY_SERVICES.some((s) => s.ports.includes(p))))];
     if (!risky.length) continue;
     const path = hasInternet
       ? shortestPath(index, nodes.find((x) => x.type === 'internet')?.id, n.id)
@@ -463,6 +781,40 @@ export function auditProject(project) {
         detail: `${unsegmented.map((n) => n.name).join(', ')} : les objets connectés doivent vivre dans un VLAN isolé.`,
         targets: unsegmented.map((n) => n.id),
         rule: 'iot-vlan',
+      });
+    }
+  }
+
+  for (const link of links) {
+    const endpoints = [index.byId.get(link.a), index.byId.get(link.b)].filter(Boolean);
+    if (link.media === 'wifi' && !['wpa2', 'wpa3'].includes(link.security)) {
+      add({
+        severity: 'medium',
+        title: `Protection Wi-Fi non documentée sur « ${endpoints.map((node) => node.name).join(' ↔ ')} »`,
+        detail: 'Le choix du Wi-Fi ne configure pas son chiffrement. Documentez WPA2/WPA3 et la segmentation attendue.',
+        targets: endpoints.map((node) => node.id),
+        links: [link.id],
+        rule: 'wireless-link-security',
+      });
+    }
+    if (link.media === 'vpn' && !['ipsec', 'tls'].includes(link.security)) {
+      add({
+        severity: 'medium',
+        title: `Protection du tunnel non documentée sur « ${endpoints.map((node) => node.name).join(' ↔ ')} »`,
+        detail: 'Un VPN est une liaison logique, pas une garantie automatique de chiffrement ; renseignez la protection prévue.',
+        targets: endpoints.map((node) => node.id),
+        links: [link.id],
+        rule: 'vpn-link-security',
+      });
+    }
+    if (link.vlanMode === 'trunk' && !String(link.vlan || '').trim()) {
+      add({
+        severity: 'low',
+        title: `Liste de VLAN non restreinte sur le trunk « ${endpoints.map((node) => node.name).join(' ↔ ')} »`,
+        detail: 'Aucun VLAN autorisé n’est documenté. Limitez les VLAN transportés au besoin de la liaison.',
+        targets: endpoints.map((node) => node.id),
+        links: [link.id],
+        rule: 'unrestricted-vlan-trunk',
       });
     }
   }

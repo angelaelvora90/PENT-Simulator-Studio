@@ -9,42 +9,49 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 
 const SVG_CSS = `
   .zn-body{stroke-width:1.5;stroke-dasharray:7 5;rx:18}
-  .zn-name{font:600 13px ui-sans-serif,system-ui,sans-serif;fill:#e2e8f0;letter-spacing:.4px}
-  .zn-meta{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#94a3b8}
+  .zn-name{font:600 13px ui-sans-serif,system-ui,sans-serif;fill:#334155;letter-spacing:.4px}
+  .zn-meta{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#64748b}
   .zone{cursor:move}
   .zone.selected .zn-body{stroke-width:2.5;stroke-dasharray:none}
-  .zn-handle{fill:#0b1220;stroke:#64748b;stroke-width:1.5;cursor:nwse-resize}
-  .zone.selected .zn-handle{stroke:#22d3ee}
+  .zn-handle{fill:#fff;stroke:#64748b;stroke-width:1.5;cursor:nwse-resize}
+  .zone.selected .zn-handle{stroke:#4f46e5}
+  .zn-body,.zn-handle,.lk-line,.lk-tag rect,.nd-body{transition:stroke .18s ease,stroke-width .18s ease,fill .18s ease,opacity .18s ease}
 
   .lk-hit{stroke:transparent;stroke-width:16;fill:none;cursor:pointer}
   .lk-line{fill:none;stroke-linecap:round;stroke-width:2.2}
   .lk-flow{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:3 14;opacity:.95}
   .link.state-down .lk-line{stroke:#ef4444;stroke-dasharray:6 6;opacity:.9}
-  .link.selected .lk-line{stroke:#22d3ee;stroke-width:3.2}
-  .lk-tag rect{fill:#0b1220;stroke:#334155;rx:5}
-  .lk-tag text{font:600 9.5px ui-monospace,Menlo,monospace;fill:#cbd5e1;text-anchor:middle;dominant-baseline:middle}
-  .link.selected .lk-tag rect{stroke:#22d3ee}
+  .link.selected .lk-line{stroke:#4f46e5;stroke-width:3.2}
+  .link.simulation-allowed .lk-line{stroke:#059669;stroke-width:4;filter:drop-shadow(0 0 3px #34d399)}
+  .link.simulation-denied .lk-line{stroke:#dc2626;stroke-width:4;filter:drop-shadow(0 0 3px #f87171)}
+  .lk-tag rect{fill:#fff;stroke:#cbd5e1;rx:5}
+  .lk-tag text{font:600 9.5px ui-monospace,Menlo,monospace;fill:#334155;text-anchor:middle;dominant-baseline:middle}
+  .link.selected .lk-tag rect{stroke:#4f46e5}
   @keyframes flowdash{to{stroke-dashoffset:-68}}
   .flows-on .lk-flow{animation:flowdash 1.5s linear infinite}
 
   .node{cursor:grab}
   .node.dragging{cursor:grabbing}
-  .nd-body{fill:#0f172a;stroke:#334155;stroke-width:1.6;rx:14;filter:url(#soft)}
-  .node.selected .nd-body{stroke:#22d3ee;stroke-width:2.4}
-  .node:hover .nd-body{stroke:#475569}
+  .nd-body{fill:#fff;stroke:#cbd5e1;stroke-width:1.6;rx:14;filter:url(#soft)}
+  .node.selected .nd-body{stroke:#4f46e5;stroke-width:2.4;animation:selected-pulse 2.8s ease-in-out infinite}
+  .node.simulation-allowed .nd-body{stroke:#059669;stroke-width:3}
+  .node.simulation-denied .nd-body{stroke:#dc2626;stroke-width:3}
+  .node:hover .nd-body{stroke:#6366f1;stroke-width:2}
   .nd-accent{rx:2}
-  .nd-name{font:700 12px ui-sans-serif,system-ui,sans-serif;fill:#f1f5f9;text-anchor:middle}
-  .nd-sub{font:500 10px ui-monospace,Menlo,monospace;fill:#94a3b8;text-anchor:middle}
-  .nd-badge{font:700 8.5px ui-monospace,Menlo,monospace;fill:#0b1220;text-anchor:middle}
+  .nd-name{font:700 12px ui-sans-serif,system-ui,sans-serif;fill:#172033;text-anchor:middle}
+  .nd-sub{font:500 10px ui-monospace,Menlo,monospace;fill:#64748b;text-anchor:middle}
+  .nd-badge{font:700 8.5px ui-monospace,Menlo,monospace;fill:#fff;text-anchor:middle}
   .nd-icon{pointer-events:none}
-  .nd-port{fill:#0b1220;stroke:#22d3ee;stroke-width:2;cursor:crosshair;opacity:0;transition:opacity .12s}
+  .nd-port{fill:#fff;stroke:#4f46e5;stroke-width:2;cursor:crosshair;opacity:0;transition:opacity .18s, r .18s}
   .node:hover .nd-port,.node.selected .nd-port,.linking .nd-port{opacity:1}
   .node.status-down .nd-body{stroke:#ef4444;opacity:.75}
   .node.status-alert .nd-body{stroke:#f59e0b}
   .temp-link{stroke:#22d3ee;stroke-width:2.4;stroke-dasharray:6 5;fill:none;pointer-events:none}
   .marquee{fill:rgba(34,211,238,.10);stroke:#22d3ee;stroke-width:1;stroke-dasharray:4 4}
-  .grid-line{stroke:#182438;stroke-width:1}
+  .grid-line{stroke:#e2e8f0;stroke-width:1}
   .finding-ring{fill:none;stroke:#f59e0b;stroke-width:2.5;stroke-dasharray:5 4;rx:16}
+  @keyframes selected-pulse{0%,100%{stroke-opacity:.72}50%{stroke-opacity:1}}
+  @media (prefers-reduced-motion:reduce){.flows-on .lk-flow,.node.selected .nd-body{animation:none}}
 `;
 
 let svg;
@@ -87,7 +94,7 @@ export function mount(svgElement) {
 
   const filter = el('filter', { id: 'soft', x: '-30%', y: '-30%', width: '160%', height: '160%' });
   filter.appendChild(el('feDropShadow', {
-    dx: 0, dy: 3, stdDeviation: 4, 'flood-color': '#020617', 'flood-opacity': '0.55',
+    dx: 0, dy: 3, stdDeviation: 4, 'flood-color': '#334155', 'flood-opacity': '0.16',
   }));
   defs.appendChild(filter);
 
@@ -242,8 +249,10 @@ export function render() {
     let g = linkEls.get(l.id);
     const media = MEDIA_MAP[l.media] || MEDIA_MAP.copper;
     const isSel = sel.kind === 'link' && sel.id === l.id;
-    const showTag = isSel || (state.ui.zoom >= 0.55 && (l.vlan || l.media !== 'copper' || l.state === 'down'));
-    const sig = [a.x, a.y, b.x, b.y, l.media, l.speed, l.vlan, l.state, isSel, showTag].join('|');
+    const simPath = state.ui.simulation?.pathLinks?.some((pathLink) => pathLink.id === l.id);
+    const simClass = simPath ? ` simulation-${state.ui.simulation.verdict}` : '';
+    const showTag = isSel || (state.ui.zoom >= 0.55 && (l.vlan || l.vlanMode === 'trunk' || l.media !== 'copper' || l.state === 'down'));
+    const sig = [a.x, a.y, b.x, b.y, l.media, l.speed, l.vlanMode, l.vlan, l.state, isSel, showTag, simClass].join('|');
     if (!g) {
       g = el('g', { class: 'link', 'data-id': l.id, 'data-kind': 'link' });
       linksG.appendChild(g);
@@ -251,13 +260,17 @@ export function render() {
     }
     if (g.__sig !== sig) {
       g.__sig = sig;
-      g.setAttribute('class', `link state-${l.state || 'up'}${isSel ? ' selected' : ''}`);
+      g.setAttribute('class', `link state-${l.state || 'up'}${isSel ? ' selected' : ''}${simClass}`);
       const pa = centerOf(a);
       const pb = centerOf(b);
       const d = `M${pa.x},${pa.y}L${pb.x},${pb.y}`;
       const mx = (pa.x + pb.x) / 2;
       const my = (pa.y + pb.y) / 2;
-      const tagText = [l.vlan ? `V${l.vlan}` : '', l.speed].filter(Boolean).join(' ');
+      const tagText = [
+        l.media !== 'copper' ? media.short || media.label : '',
+        l.vlanMode === 'trunk' ? `Trunk ${l.vlan || 'tous'}` : l.vlan ? `V${l.vlan}` : '',
+        l.speed,
+      ].filter(Boolean).join(' · ');
       g.innerHTML = `
         <path class="lk-hit" d="${d}"/>
         <path class="lk-line" d="${d}" stroke="${l.state === 'down' ? '#ef4444' : media.color}"
@@ -279,8 +292,10 @@ export function render() {
     let g = nodeEls.get(n.id);
     const meta = deviceMeta(n.type);
     const isSel = sel.kind === 'node' && sel.id === n.id;
+    const simPath = state.ui.simulation?.pathNodes?.includes(n.id);
+    const simClass = simPath ? ` simulation-${state.ui.simulation.verdict}` : '';
     const sub = [n.ip, n.vlan ? `V${n.vlan}` : ''].filter(Boolean).join(' · ');
-    const sig = [n.name, n.ip, n.vlan, n.status, n.type, n.w, n.h, isSel].join('|');
+    const sig = [n.name, n.ip, n.vlan, n.status, n.type, n.w, n.h, isSel, simClass].join('|');
     if (!g) {
       g = el('g', { class: 'node', 'data-id': n.id, 'data-kind': 'node' });
       nodesG.appendChild(g);
@@ -288,7 +303,7 @@ export function render() {
     }
     if (g.__sig !== sig) {
       g.__sig = sig;
-      g.setAttribute('class', `node status-${n.status || 'up'}${isSel ? ' selected' : ''}`);
+      g.setAttribute('class', `node status-${n.status || 'up'}${isSel ? ' selected' : ''}${simClass}`);
       g.innerHTML = `
         <rect class="nd-body" width="${n.w}" height="${n.h}"/>
         <rect class="nd-accent" x="0" y="0" width="4" height="${n.h}" fill="${meta.color}" rx="2"/>
