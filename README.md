@@ -16,15 +16,22 @@ entre les deux reste manuelle ; il n'y a pas de synchronisation automatique.
 Pour un inventaire détaillé des fonctions, de l'architecture, des limites et des pistes d'évolution,
 voir le [rapport complet du projet](RAPPORT_COMPLET_PROJET.md).
 
-### Utiliser l'application publiée
+### Déployer le site sur Netlify
 
-Après activation de GitHub Pages et le premier déploiement, les deux outils seront accessibles :
+Le dépôt est configuré pour publier les deux outils comme un site statique unique sur Netlify.
+Connectez le dépôt GitHub `angelaelvora90/PENT-Simulator-Studio` à Netlify ; la configuration
+`netlify.toml` construit NetMap puis ajoute NetArch sous `/netarch/`.
 
-- **NetMap Visualizer** : `https://angelaelvora90.github.io/PENT-Simulator-Studio/`
-- **NetArch** : `https://angelaelvora90.github.io/PENT-Simulator-Studio/netarch/`
+La commande de build peut aussi être lancée localement :
 
-Le bouton « Concevoir un réseau » dans NetMap ouvre NetArch. Les projets NetArch sont enregistrés
-dans le stockage local du navigateur ; exportez le JSON pour en conserver une copie.
+```bash
+npm ci
+npm run build:site
+```
+
+Le lien public sera fourni par Netlify à la création du site. Le bouton « Concevoir un réseau »
+dans NetMap ouvre NetArch. Les projets NetArch sont enregistrés dans le stockage local du
+navigateur ; exportez le JSON pour en conserver une copie.
 
 ---
 
@@ -65,7 +72,7 @@ netmap.md                                              ← documentation NetMap
 netarch/                                               ← NetArch (autonome)
   server.js                                            ← serveur statique
   public/{index.html,styles,js}                        ← application
-  test/                                               ← tests automatisés
+  test/                                                ← tests automatisés
   README.md                                            ← documentation NetArch
 ```
 

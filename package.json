@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:site": "npm run build && node scripts/copy-netarch.mjs",
     "preview": "vite preview --host",
     "selftest": "node scripts/selftest.mjs",
     "netarch": "node netarch/server.js",
