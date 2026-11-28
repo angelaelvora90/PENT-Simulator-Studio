@@ -16,6 +16,16 @@ entre les deux reste manuelle ; il n'y a pas de synchronisation automatique.
 Pour un inventaire détaillé des fonctions, de l'architecture, des limites et des pistes d'évolution,
 voir le [rapport complet du projet](RAPPORT_COMPLET_PROJET.md).
 
+### Utiliser l'application publiée
+
+Après activation de GitHub Pages et le premier déploiement, les deux outils seront accessibles :
+
+- **NetMap Visualizer** : `https://angelaelvora90.github.io/PENT-Simulator-Studio/`
+- **NetArch** : `https://angelaelvora90.github.io/PENT-Simulator-Studio/netarch/`
+
+Le bouton « Concevoir un réseau » dans NetMap ouvre NetArch. Les projets NetArch sont enregistrés
+dans le stockage local du navigateur ; exportez le JSON pour en conserver une copie.
+
 ---
 
 ## Démarrage

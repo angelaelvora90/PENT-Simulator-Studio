@@ -31,6 +31,12 @@ export default function Header({ hasData, onFiles, onReset, metas }) {
       )}
 
       <div className="ml-auto flex items-center gap-2">
+        <a
+          href={import.meta.env.DEV ? 'http://localhost:3000/' : `${import.meta.env.BASE_URL}netarch/`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:border-sky-400/60 hover:bg-sky-500/20"
+        >
+          Concevoir un réseau
+        </a>
         <input
           ref={inputRef}
           type="file"
