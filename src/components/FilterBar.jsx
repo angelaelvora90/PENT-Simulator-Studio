@@ -26,6 +26,9 @@ export default function FilterBar({ filters, onChange, hosts, onExport, exportin
   const [q, setQ] = useState(filters.q);
   const [ports, setPorts] = useState(filters.ports);
 
+  useEffect(() => setQ(filters.q), [filters.q]);
+  useEffect(() => setPorts(filters.ports), [filters.ports]);
+
   // Débounce léger sur la saisie ; onChange reçoit un patch partiel (fusionné côté parent)
   useEffect(() => {
     const t = setTimeout(() => onChange({ q, ports }), 180);

@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BantuCrea Studio — NetArch · Concepteur d’architecture réseau</title>
   <meta name="description" content="Studio web de conception, de visualisation et d’audit d’architecture réseau d’entreprise : schémas, zones, VLAN, pare-feu, plan d’adressage.">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322d3ee'/%3E%3Cpath d='M16 5v22M5 16h22' stroke='%2304121a' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%2304121a'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/styles/app.css">
+  <link rel="stylesheet" href="./styles/app.css">
 </head>
 <body>
-<div class="app">
+<div class="app" id="app">
 
   <!-- ── Barre supérieure ─────────────────────────────────────────────────── -->
   <header class="topbar">
@@ -32,20 +32,29 @@
       <span class="sep"></span>
       <button class="btn ghost" id="btn-preset" title="Charger un modèle">Modèles ▾</button>
       <button class="btn ghost" id="btn-layout" title="Réorganisation automatique">Disposition ▾</button>
+      <button class="icon-btn" id="btn-help" title="Aide et raccourcis" aria-label="Aide et raccourcis">?</button>
       <span class="sep"></span>
       <button class="btn" id="btn-import" title="Importer un schéma (.json)">Importer</button>
       <button class="btn primary" id="btn-export" title="Exporter">Exporter ▾</button>
-      <button class="icon-btn" id="btn-save" title="Enregistrer dans le navigateur (Ctrl+S)">💾</button>
+      <button class="btn primary" id="btn-save" title="Enregistrer et ouvrir la visualisation (Ctrl+S)">💾 Enregistrer</button>
     </div>
   </header>
 
   <!-- ── Espace de travail ────────────────────────────────────────────────── -->
-  <main class="workspace">
+  <main class="workspace" id="workspace">
 
     <!-- Palette -->
     <aside class="panel-left">
+      <div class="palette-heading">
+        <div class="palette-heading-top">
+          <h2>Équipements</h2>
+          <span class="palette-count" id="palette-count"></span>
+        </div>
+        <p>Choisissez un équipement, puis cliquez dans le schéma pour le placer.</p>
+        <small>Glisser-déposer fonctionne aussi.</small>
+      </div>
       <div class="pal-search">
-        <input id="palette-search" placeholder="Rechercher un équipement…" autocomplete="off">
+        <input id="palette-search" placeholder="Rechercher un équipement…" autocomplete="off" aria-label="Rechercher un équipement">
       </div>
       <div id="palette-items"></div>
       <div class="pal-tools">
@@ -57,6 +66,35 @@
     <!-- Canvas -->
     <section class="canvas-wrap" id="canvas-wrap">
       <svg id="canvas-svg" aria-label="Schéma de l’architecture réseau"></svg>
+
+      <section class="welcome-screen" id="welcome-screen" aria-labelledby="welcome-title">
+        <div class="welcome-card">
+          <div class="welcome-symbol" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+            <i></i><i></i><i></i>
+          </div>
+          <p class="welcome-kicker">NETARCH · CONCEPTION RÉSEAU</p>
+          <h1 id="welcome-title">Donnez forme à votre réseau.</h1>
+          <p class="welcome-copy" id="welcome-copy">Créez une architecture claire, puis testez ses flux.</p>
+          <div class="welcome-actions">
+            <button class="btn primary" id="welcome-resume" hidden>Continuer mon projet</button>
+            <button class="btn primary" id="welcome-create">＋ Créer mon architecture</button>
+            <button class="btn" id="welcome-demo">Explorer un exemple</button>
+          </div>
+          <div class="welcome-secondary">
+            <button class="welcome-link" id="welcome-templates">Parcourir les modèles</button>
+            <span>ou</span>
+            <button class="welcome-link" id="welcome-import">Importer un projet</button>
+          </div>
+          <p class="welcome-footnote">Votre schéma reste enregistré dans ce navigateur.</p>
+        </div>
+      </section>
+
+      <div class="link-tools" aria-label="Créer une liaison">
+        <label for="link-media-select">Type de liaison à créer</label>
+        <select id="link-media-select" aria-label="Type de liaison à créer"></select>
+        <small>Ensuite, tirez le petit cercle d’un équipement vers l’autre.</small>
+      </div>
 
       <div class="legend">
         <span style="color:#22d3ee"><i></i> Fibre</span>
@@ -82,6 +120,7 @@
     <aside class="panel-right">
       <nav class="tabs">
         <button class="tab active" data-tab="props">Propriétés</button>
+        <button class="tab" data-tab="simulation">Simuler</button>
         <button class="tab" data-tab="firewall">Pare-feu</button>
         <button class="tab" data-tab="subnet">Adressage</button>
         <button class="tab" data-tab="audit">Audit <span class="tab-badge" hidden>0</span></button>
@@ -89,6 +128,8 @@
       <div class="panel-body" id="panel-body"></div>
     </aside>
   </main>
+
+  <main class="report-view" id="report-view" hidden></main>
 
   <footer class="statusbar" id="status-bar"></footer>
 </div>
@@ -99,8 +140,46 @@
 <div class="dropdown" id="menu-export"></div>
 
 <input type="file" id="file-import" accept="application/json,.json" hidden>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="/js/app.js"></script>
+<div class="overlay" id="confirm-overlay" role="presentation" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <h2 id="confirm-title">Confirmer</h2>
+    <p id="confirm-message"></p>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="confirm-cancel">Annuler</button>
+      <button class="btn primary" id="confirm-ok">Continuer</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="help-overlay" role="presentation" hidden>
+  <div class="dialog help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <h2 id="help-title">Démarrage rapide</h2>
+    <ol>
+      <li>Créez une zone avec <b>Nouvelle zone / VLAN</b>.</li>
+      <li>Ajoutez des équipements depuis la palette.</li>
+      <li>Choisissez le type de liaison au-dessus du schéma, puis tirez le petit cercle d’un équipement vers l’autre.</li>
+      <li>Consultez l’onglet <b>Audit</b> pour corriger les risques.</li>
+    </ol>
+    <div class="shortcut-grid">
+      <span><kbd>Ctrl</kbd> + <kbd>Z</kbd><small>Annuler</small></span>
+      <span><kbd>Ctrl</kbd> + <kbd>S</kbd><small>Enregistrer</small></span>
+      <span><kbd>F</kbd><small>Cadrer</small></span>
+      <span><kbd>Suppr</kbd><small>Supprimer</small></span>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn primary" id="help-close">J’ai compris</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay device-details-overlay" id="device-details-overlay" role="presentation" hidden>
+  <section class="dialog device-details-dialog" id="device-details-dialog" role="dialog" aria-modal="true" aria-labelledby="device-details-title" tabindex="-1">
+    <div id="device-details-content"></div>
+  </section>
+</div>
+
+<script type="module" src="./js/app.js"></script>
 </body>
 </html>

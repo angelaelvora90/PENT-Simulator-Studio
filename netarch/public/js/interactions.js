@@ -154,9 +154,15 @@ export function attachInteractions(canvasWrap) {
       if (toId && toId !== drag.fromId) {
         const hovered = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-kind="node"]');
         const finalId = hovered?.dataset.id || toId;
-        addLink(makeLink(drag.fromId, finalId));
-        markDirty();
-        render();
+        const link = addLink(makeLink(drag.fromId, finalId, { media: state.ui.linkMedia || 'copper' }));
+        if (link) {
+          markDirty();
+          render();
+          svg.dispatchEvent(new CustomEvent('netarch:link-created', {
+            bubbles: true,
+            detail: { media: link.media },
+          }));
+        }
       }
     }
     if (mode === 'move') {
@@ -187,7 +193,10 @@ export function attachInteractions(canvasWrap) {
     const target = ev.target.closest('[data-kind="node"]');
     if (!target) return;
     select('node', target.dataset.id);
-    emit('edit-name');
+    svg.dispatchEvent(new CustomEvent('netarch:device-details', {
+      bubbles: true,
+      detail: { id: target.dataset.id },
+    }));
   });
 
   svg.addEventListener('contextmenu', (ev) => ev.preventDefault());

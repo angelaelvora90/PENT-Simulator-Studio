@@ -13,7 +13,7 @@
     "test": "node --test netarch/test/*.test.js"
   },
   "dependencies": {
-    "fast-xml-parser": "^4.5.3",
+    "fast-xml-parser": "^5.12.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vis-network": "^9.1.9"

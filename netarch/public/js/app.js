@@ -10,17 +10,103 @@ import { attachInteractions } from './interactions.js';
 import { renderPalette, renderInspector, setTab, refresh, updateStatus } from './panels.js';
 import { PRESETS, presetPme } from './presets.js';
 import { arrangeByZones, arrangeTree, tidyZones } from './layout.js';
-import { exportPNG, exportSVG, exportJSON, exportMarkdown } from './export.js';
+import { exportPNG, exportSVG, exportJSON, exportMarkdown, buildSvgString } from './export.js';
+import { buildVisualReportMarkup, downloadVisualReport, REPORT_STYLES, selectVisualReportPage } from './report.js';
+import { buildDeviceDetailsMarkup } from './device-details.js';
+import { MEDIA, MEDIA_MAP } from './devices.js';
 
 const $ = (id) => document.getElementById(id);
 
+function showConfirm(message, title = 'Confirmer') {
+  const overlay = $('confirm-overlay');
+  $('confirm-title').textContent = title;
+  $('confirm-message').textContent = message;
+  overlay.hidden = false;
+  return new Promise((resolve) => {
+    const finish = (accepted) => {
+      overlay.hidden = true;
+      $('confirm-ok').removeEventListener('click', onOk);
+      $('confirm-cancel').removeEventListener('click', onCancel);
+      overlay.removeEventListener('click', onBackdrop);
+      resolve(accepted);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onBackdrop = (ev) => { if (ev.target === overlay) finish(false); };
+    $('confirm-ok').addEventListener('click', onOk);
+    $('confirm-cancel').addEventListener('click', onCancel);
+    overlay.addEventListener('click', onBackdrop);
+  });
+}
+
+function setHelp(open) {
+  $('help-overlay').hidden = !open;
+  if (open) $('help-close').focus();
+}
+
+function leaveWelcome() {
+  $('workspace').classList.remove('welcome-mode');
+  document.body.classList.remove('welcome-mode');
+}
+
+function showVisualReport() {
+  const report = $('report-view');
+  report.innerHTML = `<style>${REPORT_STYLES}</style>${buildVisualReportMarkup(state.project, buildSvgString())}`;
+  report.hidden = false;
+  $('app').classList.add('report-mode');
+}
+
+function returnToEditor() {
+  $('app').classList.remove('report-mode');
+  $('report-view').hidden = true;
+}
+
+let detailsReturnFocus = null;
+function openDeviceDetails(id) {
+  const node = state.project.nodes.find((candidate) => candidate.id === id);
+  if (!node) return;
+  detailsReturnFocus = document.activeElement;
+  $('device-details-content').innerHTML = buildDeviceDetailsMarkup(
+    node, state.project, state.ui.simulation, state.ui.simulationMeta,
+  );
+  $('device-details-overlay').hidden = false;
+  $('device-details-dialog').focus();
+}
+
+function closeDeviceDetails({ restoreFocus = true } = {}) {
+  $('device-details-overlay').hidden = true;
+  if (restoreFocus && detailsReturnFocus?.isConnected) detailsReturnFocus.focus();
+}
+
 // ── Démarrage ────────────────────────────────────────────────────────────────
 const canvasWrap = $('canvas-wrap');
+const linkMediaSelect = $('link-media-select');
+linkMediaSelect.innerHTML = MEDIA.map((media) =>
+  `<option value="${media.id}">${media.label}</option>`).join('');
+linkMediaSelect.value = state.ui.linkMedia;
+linkMediaSelect.addEventListener('change', () => {
+  if (!MEDIA_MAP[linkMediaSelect.value]) {
+    linkMediaSelect.value = state.ui.linkMedia;
+    toast('Choisissez un type de liaison valide.');
+    return;
+  }
+  state.ui.linkMedia = linkMediaSelect.value;
+});
 mount($('canvas-svg'));
 attachInteractions(canvasWrap);
 
 const restored = loadLocal();
-if (!restored) loadProject(presetPme());
+if (!restored) loadProject(emptyProject());
+$('workspace').classList.add('welcome-mode');
+document.body.classList.add('welcome-mode');
+if (restored) {
+  $('welcome-title').textContent = 'Reprendre votre projet.';
+  $('welcome-copy').textContent = `${state.project.name || 'Votre architecture réseau'} est prêt à continuer.`;
+  $('welcome-resume').hidden = false;
+  $('welcome-create').textContent = 'Nouvelle architecture';
+  $('welcome-create').classList.remove('primary');
+  $('welcome-demo').hidden = true;
+}
 
 render();
 requestAnimationFrame(() => {
@@ -30,10 +116,53 @@ requestAnimationFrame(() => {
 renderPalette();
 refresh('project');
 
+async function confirmReplaceProject(message, title) {
+  if (!state.project.nodes.length && !state.project.zones.length) return true;
+  return showConfirm(message, title);
+}
+
+$('welcome-resume').addEventListener('click', () => {
+  leaveWelcome();
+  render();
+  refresh('project');
+});
+$('welcome-create').addEventListener('click', async () => {
+  const accepted = await confirmReplaceProject(
+    'Créer une nouvelle architecture remplacera le projet actuellement chargé. Exportez-le si vous souhaitez en conserver une copie.',
+    'Nouvelle architecture ?',
+  );
+  if (!accepted) return;
+  loadProject(emptyProject());
+  saveLocal();
+  leaveWelcome();
+  render();
+  refresh('project');
+});
+$('welcome-demo').addEventListener('click', async () => {
+  const accepted = await confirmReplaceProject(
+    'Explorer la maquette de démonstration remplacera le schéma actuellement chargé.',
+    'Remplacer le schéma ?',
+  );
+  if (!accepted) return;
+  leaveWelcome();
+  loadProject(presetPme());
+  requestAnimationFrame(() => { fitToContent(); render(); refresh('project'); });
+  saveLocal();
+});
+$('welcome-templates').addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  leaveWelcome();
+  openMenu($('menu-preset'), $('welcome-templates'));
+});
+$('welcome-import').addEventListener('click', () => {
+  leaveWelcome();
+  $('btn-import').click();
+});
+
 // ── Boucle de rafraîchissement ───────────────────────────────────────────────
 onChange((_state, reason) => {
   if (reason === 'undo' || reason === 'redo' || reason === 'save' || reason === 'delete'
-    || reason === 'duplicate' || reason === 'export-report' || reason === 'edit-name') return;
+    || reason === 'duplicate' || reason === 'export-report') return;
   render();
   refresh(reason);
   $('zoom-val').textContent = `${Math.round(state.ui.zoom * 100)} %`;
@@ -66,13 +195,68 @@ $('btn-snap').addEventListener('click', (ev) => {
   toast(state.ui.snap ? 'Aimantage activé' : 'Aimantage désactivé');
 });
 
-$('btn-save').addEventListener('click', () => { saveLocal(); toast('Schéma enregistré dans ce navigateur'); });
+$('btn-save').addEventListener('click', () => {
+  if (saveLocal()) {
+    showVisualReport();
+    toast('Projet enregistré — voici sa visualisation.');
+  }
+  else toast('Impossible d’enregistrer : stockage du navigateur indisponible');
+  refresh('save');
+});
+$('report-view').addEventListener('click', (event) => {
+  const page = event.target.closest('[data-report-page]')?.dataset.reportPage;
+  if (page) {
+    selectVisualReportPage($('report-view'), page);
+    return;
+  }
+  const action = event.target.closest('[data-report-action]')?.dataset.reportAction;
+  if (action === 'edit') returnToEditor();
+  if (action === 'download') {
+    downloadVisualReport(state.project, buildSvgString());
+    toast('Rapport visuel téléchargé. Ouvrez-le pour l’imprimer ou le convertir en PDF.');
+  }
+  if (action === 'print') window.print();
+});
+$('canvas-svg').addEventListener('netarch:device-details', (event) => {
+  openDeviceDetails(event.detail?.id);
+});
+$('canvas-svg').addEventListener('netarch:link-created', (event) => {
+  const media = MEDIA_MAP[event.detail?.media] || MEDIA_MAP.copper;
+  toast(`Liaison créée : ${media.label}. Vous pouvez encore modifier ses propriétés à droite.`);
+});
+$('device-details-overlay').addEventListener('click', (event) => {
+  if (event.target === $('device-details-overlay') || event.target.closest('[data-detail-close]')) {
+    closeDeviceDetails();
+    return;
+  }
+  const page = event.target.closest('[data-device-page]')?.dataset.devicePage;
+  if (page) {
+    for (const content of $('device-details-content').querySelectorAll('[data-device-content]')) {
+      content.hidden = content.dataset.deviceContent !== page;
+    }
+    for (const tab of $('device-details-content').querySelectorAll('[data-device-page]')) {
+      tab.setAttribute('aria-pressed', String(tab.dataset.devicePage === page));
+    }
+    return;
+  }
+  if (event.target.closest('[data-detail-config]')) {
+    const nodeId = state.selection.kind === 'node' ? state.selection.id : null;
+    closeDeviceDetails({ restoreFocus: false });
+    if (nodeId) {
+      setTab('props');
+      requestAnimationFrame(() => document.querySelector('#panel-body [data-f="name"]')?.focus());
+    }
+  }
+});
 
 $('btn-new-zone').addEventListener('click', () => {
   addZone(makeZone(80, 80, 460, 320, { name: `Zone ${state.project.zones.length + 1}` }));
   toast('Zone créée — redimensionnez-la puis placez vos équipements dedans');
 });
 $('btn-tidy-zones').addEventListener('click', tidyZones);
+$('btn-help').addEventListener('click', () => setHelp(true));
+$('help-close').addEventListener('click', () => setHelp(false));
+$('help-overlay').addEventListener('click', (ev) => { if (ev.target === $('help-overlay')) setHelp(false); });
 
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => setTab(tab.dataset.tab));
@@ -111,16 +295,18 @@ $('menu-export').innerHTML = `
   <button data-export="svg"><span><b>Vectoriel SVG</b><small>Redimensionnable sans perte.</small></span></button>
   <button data-export="json"><span><b>Projet JSON</b><small>Réimportable pour poursuivre le travail.</small></span></button>
   <div class="dd-sep"></div>
-  <button data-export="md"><span><b>Rapport Markdown</b><small>Inventaire, adressage, filtrage et audit.</small></span></button>`;
+  <button data-export="md"><span><b>Rapport Markdown</b><small>Inventaire, adressage, filtrage et audit.</small></span></button>
+  <button data-export="visual"><span><b>Rapport visuel HTML</b><small>Graphiques, topologie, inventaire et routes.</small></span></button>`;
 
 $('btn-preset').addEventListener('click', (ev) => { ev.stopPropagation(); openMenu($('menu-preset'), ev.currentTarget); });
 $('btn-layout').addEventListener('click', (ev) => { ev.stopPropagation(); openMenu($('menu-layout'), ev.currentTarget); });
 $('btn-export').addEventListener('click', (ev) => { ev.stopPropagation(); openMenu($('menu-export'), ev.currentTarget); });
 
-$('menu-preset').addEventListener('click', (ev) => {
+$('menu-preset').addEventListener('click', async (ev) => {
   const id = ev.target.closest('[data-preset]')?.dataset.preset;
   if (!id) return;
   const apply = () => {
+    leaveWelcome();
     if (id === 'blank') loadProject(emptyProject());
     else if (id === 'blank-zones') {
       const p = emptyProject();
@@ -139,7 +325,10 @@ $('menu-preset').addEventListener('click', (ev) => {
     saveLocal();
     toast('Modèle chargé');
   };
-  if (state.ui.dirty && !confirm('Charger ce modèle remplacera le schéma courant. Continuer ?')) return;
+  if (state.ui.dirty || state.project.nodes.length || state.project.zones.length) {
+    const accepted = await showConfirm('Charger ce modèle remplacera le schéma courant.', 'Remplacer le schéma ?');
+    if (!accepted) return;
+  }
   apply();
   $('menu-preset').classList.remove('open');
 });
@@ -162,6 +351,7 @@ $('menu-export').addEventListener('click', async (ev) => {
     if (kind === 'svg') exportSVG();
     if (kind === 'json') exportJSON();
     if (kind === 'md') exportMarkdown();
+    if (kind === 'visual') downloadVisualReport(state.project, buildSvgString());
     toast('Export terminé');
   } catch (err) {
     toast(`Export impossible : ${err.message}`);
@@ -201,13 +391,13 @@ onChange((_state, reason) => {
   if (reason === 'redo') { render(); refresh('history'); toast('Rétabli'); }
   if (reason === 'delete') { removeSelected(); }
   if (reason === 'duplicate') { duplicateSelected(); }
-  if (reason === 'save') { saveLocal(); toast('Schéma enregistré'); }
-  if (reason === 'export-report') exportMarkdown();
-  if (reason === 'edit-name') {
-    const input = document.querySelector('#panel-body [data-f="name"]');
-    input?.focus();
-    input?.select();
+  if (reason === 'save') {
+    if (saveLocal()) {
+      showVisualReport();
+      toast('Projet enregistré — voici sa visualisation.');
+    } else toast('Impossible d’enregistrer : stockage du navigateur indisponible');
   }
+  if (reason === 'export-report') exportMarkdown();
   if (reason === 'placing') renderPalette();
 });
 
@@ -218,6 +408,12 @@ const autosaveTimer = setInterval(() => { if (state.ui.dirty) saveLocal(); }, 15
 autosaveTimer?.unref?.();
 window.addEventListener('beforeunload', () => { if (state.ui.dirty) saveLocal(); });
 window.addEventListener('resize', () => render());
+window.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  if (!$('device-details-overlay').hidden) closeDeviceDetails();
+  if (!$('help-overlay').hidden) setHelp(false);
+  if (!$('confirm-overlay').hidden) $('confirm-cancel').click();
+});
 
 // ── Notifications ────────────────────────────────────────────────────────────
 let toastTimer;

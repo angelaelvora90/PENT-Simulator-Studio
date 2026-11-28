@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { IconUpload, IconShield, IconRadar, IconLayers, IconBug, IconDownload, IconCopy, IconCheck } from './Icons.jsx';
+import { IconUpload, IconShield, IconRadar, IconCopy, IconCheck } from './Icons.jsx';
 
 const NMAP_CMD = 'nmap -sV -sC -O -oX audit.xml <cible>';
 
@@ -12,7 +12,7 @@ export default function DropZone({ onFiles, onDemo, error }) {
     e.preventDefault();
     setDrag(false);
     const files = [...e.dataTransfer.files];
-    if (files.length) onFiles(files); // la validation (XML uniquement) est faite par le parent
+    if (files.length) onFiles(files);
   };
 
   const copyCmd = async () => {
@@ -21,124 +21,107 @@ export default function DropZone({ onFiles, onDemo, error }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
-      /* clipboard indisponible */
+      /* Clipboard may be unavailable in the current browser context. */
     }
   };
 
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
-      <div className="grid w-full max-w-5xl gap-8 lg:grid-cols-[1.05fr_1fr]">
-        {/* Colonne présentation */}
-        <div className="animate-slide-in-up">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-300">
-            <IconRadar className="h-3.5 w-3.5" /> Audit réseau visuel
-          </div>
-          <h2 className="text-3xl font-extrabold tracking-tight text-slate-100">
-            Vos exports Nmap, enfin <span className="text-sky-400">lisibles</span>.
-          </h2>
-          <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-400">
-            Déposez un fichier <code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[12px] text-sky-300">.xml</code> généré
-            par Nmap : la carte topologique apparaît instantanément, avec le diagnostic de sécurité de chaque
-            équipement — ports, services, versions et vulnérabilités détectées par les scripts NSE.
-          </p>
-
-          <ul className="mt-5 space-y-2.5 text-sm text-slate-300">
-            <li className="flex items-start gap-2.5">
-              <IconLayers className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
-              Graphe interactif par sous-réseau, icônes automatiques (serveurs, routeurs, imprimantes, caméras…)
-            </li>
-            <li className="flex items-start gap-2.5">
-              <IconBug className="mt-0.5 h-4 w-4 shrink-0 text-orange-400" />
-              Alertes sur les failles : CVE signalées, services obsolètes, identifiants par défaut
-            </li>
-            <li className="flex items-start gap-2.5">
-              <IconDownload className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              Export PNG/SVG de la carte et CSV/JSON pour vos rapports d'audit
-            </li>
-          </ul>
-
-          <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              1. Lancez votre scan, avec détection des versions et OS :
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 overflow-x-auto whitespace-nowrap rounded-lg bg-slate-950 px-3 py-2 font-mono text-[12.5px] text-emerald-300">
-                {NMAP_CMD}
-              </code>
-              <button
-                onClick={copyCmd}
-                title="Copier la commande"
-                className="rounded-lg border border-slate-700 p-2 text-slate-400 transition hover:border-sky-500/50 hover:text-sky-300"
-              >
-                {copied ? <IconCheck className="h-4 w-4 text-emerald-400" /> : <IconCopy className="h-4 w-4" />}
-              </button>
-            </div>
-            <p className="mt-2 text-[11px] text-slate-500">2. Déposez le fichier <span className="font-mono text-slate-400">audit.xml</span> ci-contre — la fusion de plusieurs fichiers est prise en charge.</p>
-          </div>
+    <main className="welcome-page">
+      <div className="welcome-shell animate-slide-in-up">
+        <div className="welcome-illustration" aria-hidden="true">
+          <svg viewBox="0 0 310 215" fill="none">
+            <path className="illustration-link illustration-link-a" d="M155 108 78 52M155 108 235 48M155 108 66 161M155 108 245 163M155 108 155 32" />
+            <path className="illustration-link illustration-link-b" d="M78 52 66 161M235 48 245 163" />
+            <circle className="illustration-orbit" cx="155" cy="108" r="52" />
+            <circle className="illustration-center" cx="155" cy="108" r="25" />
+            <path d="M144 108h22m-6-7 7 7-7 7m-13-2h-6m0 0 5-5m-5 5 5 5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <g className="illustration-node illustration-node-top">
+              <rect x="138" y="15" width="34" height="34" rx="11" />
+              <path d="M146 25h18v5h-18zm0 9h18v5h-18z" />
+              <circle cx="150" cy="27.5" r="1" /><circle cx="150" cy="36.5" r="1" />
+            </g>
+            <g className="illustration-node illustration-node-left">
+              <rect x="61" y="35" width="34" height="34" rx="11" />
+              <rect x="69" y="43" width="18" height="13" rx="2" />
+              <path d="M75 60h6m-3-4v4" />
+            </g>
+            <g className="illustration-node illustration-node-right">
+              <rect x="218" y="31" width="34" height="34" rx="11" />
+              <path d="M226 43h18v12h-18zM230 47h2m3 0h5m-10 4h2m3 0h5" />
+            </g>
+            <g className="illustration-node illustration-node-bottom-left">
+              <rect x="49" y="144" width="34" height="34" rx="11" />
+              <circle cx="66" cy="161" r="7" />
+              <path d="M66 158v6m-3-3h6" />
+            </g>
+            <g className="illustration-node illustration-node-bottom-right">
+              <rect x="228" y="146" width="34" height="34" rx="11" />
+              <path d="M237 155h16v12h-16zm4 15h8" />
+              <circle cx="241" cy="159" r="1" /><circle cx="249" cy="159" r="1" />
+            </g>
+            <circle className="illustration-pulse" cx="155" cy="108" r="25" />
+          </svg>
+          <span>RÉSEAU DÉTECTÉ</span>
         </div>
+        <p className="welcome-eyebrow"><IconRadar className="h-4 w-4" /> Cartographie réseau · Analyse locale</p>
+        <h2>Votre réseau, <span>en un coup d’œil.</span></h2>
+        <p className="welcome-intro">Importez un scan Nmap pour visualiser vos équipements et repérer les alertes importantes.</p>
 
-        {/* Colonne dépôt */}
-        <div className="flex flex-col gap-4 animate-slide-in-up" style={{ animationDelay: '.08s' }}>
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => inputRef.current?.click()}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDrag(true);
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Importer des fichiers XML Nmap"
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={handleDrop}
+          className={`welcome-drop${drag ? ' is-dragging' : ''}`}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".xml,text/xml,application/xml"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              const files = [...e.target.files];
+              if (files.length) onFiles(files);
+              e.target.value = '';
             }}
-            onDragLeave={() => setDrag(false)}
-            onDrop={handleDrop}
-            className={`group flex min-h-[280px] flex-1 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${
-              drag
-                ? 'border-sky-400 bg-sky-500/10 shadow-[0_0_40px_-10px_rgba(56,189,248,.5)]'
-                : 'border-slate-700 bg-slate-900/50 hover:border-sky-500/60 hover:bg-slate-900'
-            }`}
-          >
-            <span
-              className={`mb-4 grid h-16 w-16 place-items-center rounded-2xl border transition ${
-                drag ? 'border-sky-400 bg-sky-500/20 text-sky-300' : 'border-slate-700 bg-slate-800 text-slate-400 group-hover:text-sky-300'
-              }`}
-            >
-              <IconUpload className="h-7 w-7" />
-            </span>
-            <p className="text-base font-semibold text-slate-200">
-              {drag ? 'Déposez pour analyser' : 'Glissez-déposez vos fichiers XML Nmap'}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">ou cliquez pour parcourir — plusieurs fichiers acceptés (fusion automatique)</p>
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".xml,text/xml,application/xml"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                const files = [...e.target.files];
-                if (files.length) onFiles(files);
-                e.target.value = '';
-              }}
-            />
+          />
+          <span className="welcome-upload-icon"><IconUpload className="h-6 w-6" /></span>
+          <div className="welcome-drop-copy">
+            <b>{drag ? 'Déposez vos fichiers ici' : 'Déposez vos fichiers XML Nmap'}</b>
+            <span>ou cliquez pour parcourir · plusieurs scans acceptés</span>
           </div>
-
-          {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{error}</div>
-          )}
-
-          <button
-            onClick={onDemo}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-medium text-slate-300 transition hover:border-sky-500/50 hover:text-sky-300"
-          >
-            ⚡ Explorer un scan de démonstration
-            <span className="mt-0.5 block text-[11px] font-normal text-slate-500">14 équipements · 2 sous-réseaux · vulnérabilités réelles simulées</span>
-          </button>
-
-          <p className="flex items-center justify-center gap-2 text-center text-[11px] text-slate-500">
-            <IconShield className="h-3.5 w-3.5 text-emerald-400" />
-            Privacy-first : le parsing s'exécute entièrement dans votre navigateur (Web Worker). Aucun envoi réseau.
-          </p>
+          <span className="welcome-browse">Importer un scan</span>
         </div>
+
+        {error && <div className="welcome-error">{error}</div>}
+
+        <div className="welcome-actions">
+          <button onClick={onDemo} className="welcome-demo">
+            <span className="welcome-demo-icon">↗</span>
+            <span><b>Explorer la démo</b><small>Découvrir la carte sans importer de fichier</small></span>
+          </button>
+        </div>
+
+        <details className="welcome-help">
+          <summary>Comment générer un scan Nmap ?</summary>
+          <div className="welcome-command">
+            <code>{NMAP_CMD}</code>
+            <button onClick={copyCmd} title="Copier la commande" aria-label="Copier la commande Nmap">
+              {copied ? <IconCheck className="h-4 w-4" /> : <IconCopy className="h-4 w-4" />}
+            </button>
+          </div>
+        </details>
+
+        <p className="welcome-privacy"><IconShield className="h-4 w-4" /> Vos fichiers restent dans ce navigateur.</p>
       </div>
-    </div>
+    </main>
   );
 }

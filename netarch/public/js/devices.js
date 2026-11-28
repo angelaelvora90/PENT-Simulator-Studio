@@ -103,15 +103,49 @@ export function iconMarkup(type, size = 30) {
 }
 
 export const MEDIA = [
-  { id: 'fiber', label: 'Fibre optique', color: '#22d3ee', dash: '' },
-  { id: 'copper', label: 'Cuivre (RJ45)', color: '#94a3b8', dash: '' },
-  { id: 'trunk', label: 'Trunk 802.1Q', color: '#a78bfa', dash: '' },
-  { id: 'wifi', label: 'Sans-fil', color: '#f472b6', dash: '7 6' },
-  { id: 'vpn', label: 'Tunnel VPN', color: '#c084fc', dash: '2 6' },
-  { id: 'serial', label: 'Liaison spécialisée', color: '#f59e0b', dash: '10 4 2 4' },
+  {
+    id: 'copper', label: 'Ethernet cuivre (RJ45)', short: 'Cuivre', color: '#94a3b8', dash: '',
+    detail: 'Support physique Ethernet courant. La portée d’un canal cuivre dépend de la catégorie et de l’installation ; 100 m est une limite typique du câblage Ethernet structuré.',
+    security: 'Le support ne chiffre pas le trafic à lui seul. Contrôlez l’accès physique, les VLAN et les protections de couche 2.',
+    securityOptions: [['macsec', 'Ethernet : MACsec'], ['tls', 'Couche applicative : TLS']],
+  },
+  {
+    id: 'fiber-mm', label: 'Fibre multimode', short: 'Fibre MM', color: '#22d3ee', dash: '',
+    detail: 'Fibre optique pour liaisons courtes de bâtiment ou de salle. Portée et débit dépendent de la fibre et des modules optiques.',
+    security: 'Difficile à intercepter sans accès au support, mais cela ne remplace ni chiffrement ni contrôle d’accès.',
+    securityOptions: [['macsec', 'Ethernet : MACsec'], ['tls', 'Couche applicative : TLS']],
+  },
+  {
+    id: 'fiber-sm', label: 'Fibre monomode', short: 'Fibre SM', color: '#67e8f9', dash: '3 3',
+    detail: 'Fibre optique adaptée aux longues distances. Les modules, le budget optique et l’installation déterminent les capacités réelles.',
+    security: 'Le support ne chiffre pas le trafic. Protégez les extrémités et les équipements optiques.',
+    securityOptions: [['macsec', 'Ethernet : MACsec'], ['tls', 'Couche applicative : TLS']],
+  },
+  {
+    id: 'wifi', label: 'Wi-Fi (radio partagé)', short: 'Wi-Fi', color: '#f472b6', dash: '7 6',
+    detail: 'Support radio partagé, sensible à la couverture, aux interférences et à la congestion. Le débit affiché est une capacité nominale, pas un débit garanti.',
+    security: 'La sécurité dépend de la configuration Wi-Fi (WPA2/WPA3, authentification, segmentation), pas du simple choix du sans-fil.',
+    securityOptions: [['wpa2', 'Wi-Fi : WPA2'], ['wpa3', 'Wi-Fi : WPA3']],
+  },
+  {
+    id: 'vpn', label: 'Tunnel VPN (logique)', short: 'VPN', color: '#c084fc', dash: '2 6',
+    detail: 'Liaison logique superposée à un réseau sous-jacent ; ce n’est pas un câble. Le transport et la latence dépendent du WAN utilisé.',
+    security: 'Un tunnel n’implique pas automatiquement le chiffrement : documentez le protocole et la configuration (par exemple IPsec).',
+    securityOptions: [['ipsec', 'Tunnel : IPsec'], ['tls', 'Tunnel applicatif : TLS']],
+  },
+  {
+    id: 'serial', label: 'WAN spécialisé / série', short: 'WAN', color: '#f59e0b', dash: '10 4 2 4',
+    detail: 'Représente une liaison opérateur ou un lien série pédagogique. Le débit, le délai et les garanties sont ceux du contrat ou du scénario.',
+    security: 'Un lien dédié n’est pas nécessairement chiffré. Vérifiez le périmètre opérateur et les besoins de chiffrement.',
+    securityOptions: [['ipsec', 'Tunnel : IPsec'], ['tls', 'Couche applicative : TLS']],
+  },
 ];
 
-export const MEDIA_MAP = Object.fromEntries(MEDIA.map((m) => [m.id, m]));
+export const MEDIA_MAP = Object.fromEntries([
+  ...MEDIA.map((m) => [m.id, m]),
+  ['fiber', { ...MEDIA.find((m) => m.id === 'fiber-mm'), id: 'fiber' }],
+  ['trunk', { ...MEDIA.find((m) => m.id === 'copper'), id: 'trunk', label: 'Ancien trunk 802.1Q' }],
+]);
 
 export const ZONE_COLORS = [
   '#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899',

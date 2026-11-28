@@ -1,16 +1,30 @@
 # BantuCrea Studio — Réseau & Sécurité
 
 Deux applications web complémentaires pour la **conception** et l'**analyse** d'un réseau
-d'entreprise. Toutes deux s'exécutent **à 100 % dans le navigateur** : aucune donnée réseau
-ne quitte la machine.
+d'entreprise. Leur flux d'analyse est local : aucun backend distant n'est utilisé pour traiter
+les maquettes ou les fichiers importés.
 
 | | Application | À quoi ça sert | Stack | Doc |
 |---|---|---|---|---|
-| 🗺️ | **[NetMap Visualizer](netmap.md)** | Transforme un export **XML Nmap** en carte topologique interactive avec diagnostic de vulnérabilités | React 18 · Vite · Tailwind · vis-network | [`netmap.md`](netmap.md) |
+| 🗺️ | **[NetMap Visualizer](netmap.md)** | Transforme un export **XML Nmap** en carte interactive avec constats heuristiques à vérifier | React 18 · Vite · Tailwind · vis-network | [`netmap.md`](netmap.md) |
 | 📐 | **[NetArch](netarch/README.md)** | **Studio de conception** : on dessine l'architecture (zones, VLAN, pare-feu) puis l'app applique un **audit de sécurité noté /100** | ES modules natifs · SVG · 0 dépendance | [`netarch/README.md`](netarch/README.md) |
 
-Les deux se complètent : **NetArch** pour concevoir et faire valider un plan *avant* déploiement,
-**NetMap** pour confronter le plan à la réalité d'un scan *après* déploiement.
+Les deux se complètent : **NetArch** pour concevoir et contrôler la cohérence d'un plan *avant*
+déploiement, **NetMap** pour explorer un export de scan autorisé *après* déploiement. La comparaison
+entre les deux reste manuelle ; il n'y a pas de synchronisation automatique.
+
+Pour un inventaire détaillé des fonctions, de l'architecture, des limites et des pistes d'évolution,
+voir le [rapport complet du projet](RAPPORT_COMPLET_PROJET.md).
+
+### Utiliser l'application publiée
+
+Après activation de GitHub Pages et le premier déploiement, les deux outils seront accessibles :
+
+- **NetMap Visualizer** : `https://angelaelvora90.github.io/PENT-Simulator-Studio/`
+- **NetArch** : `https://angelaelvora90.github.io/PENT-Simulator-Studio/netarch/`
+
+Le bouton « Concevoir un réseau » dans NetMap ouvre NetArch. Les projets NetArch sont enregistrés
+dans le stockage local du navigateur ; exportez le JSON pour en conserver une copie.
 
 ---
 
@@ -32,7 +46,7 @@ npm run selftest   # auto-test du parseur et du moteur de risque
 
 ```bash
 npm run netarch    # http://localhost:3000
-npm test           # 60 tests (moteur réseau, audit, front-end via jsdom)
+npm test           # tests automatisés NetArch
 ```
 
 NetArch n'a **aucune dépendance d'exécution** : `netarch/server.js` est un serveur statique
@@ -51,7 +65,7 @@ netmap.md                                              ← documentation NetMap
 netarch/                                               ← NetArch (autonome)
   server.js                                            ← serveur statique
   public/{index.html,styles,js}                        ← application
-  test/{net,audit,ui}.test.js                          ← 60 tests
+  test/                                               ← tests automatisés
   README.md                                            ← documentation NetArch
 ```
 

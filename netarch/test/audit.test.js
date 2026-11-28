@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   auditProject, indexProject, findBridges, shortestPath, evaluateRules,
-  analyzeReachability, zoneOf, connectedComponents, categoryOf,
+  analyzeReachability, simulateNetworkFlow, validateAvailabilitySchedule,
+  zoneOf, connectedComponents, categoryOf,
 } from '../public/js/audit.js';
 import { presetPme, presetMultiSites, presetAuditDemo } from '../public/js/presets.js';
 
@@ -134,6 +135,157 @@ test('analyzeReachability : destination injoignable', () => {
   assert.equal(res.reachable, false);
 });
 
+test('simulateNetworkFlow : ping inter-VLAN autorisé via le switch L3', () => {
+  const res = simulateNetworkFlow(presetPme(), 'n-pc1', 'n-db', 'icmp');
+  assert.equal(res.verdict, 'allowed');
+  assert.ok(res.pathNodes.includes('n-core'));
+  assert.equal(res.pathLinks.length, res.pathNodes.length - 1);
+});
+
+test('simulateNetworkFlow : respecte les services déclarés et leur protocole', () => {
+  const project = cleanProject();
+  project.nodes.find((node) => node.id === 'fw').rules.push({
+    id: 'r2', name: 'LAN → DMZ HTTPS', src: 'LAN', dst: 'DMZ', service: 'tcp/443', action: 'allow', enabled: true,
+  });
+  project.nodes.find((node) => node.id === 'fw').rules.push({
+    id: 'r3', name: 'LAN → DMZ test', src: 'LAN', dst: 'DMZ', service: 'any', action: 'allow', enabled: true,
+  });
+  project.nodes.find((node) => node.id === 'web').services = 'tcp/443, udp/53';
+  assert.equal(simulateNetworkFlow(project, 'pc', 'web', 'tcp/443').verdict, 'allowed');
+  const wrongPort = simulateNetworkFlow(project, 'pc', 'web', 'tcp/22');
+  assert.equal(wrongPort.verdict, 'denied');
+  assert.match(wrongPort.message, /ne déclare pas le service tcp\/22/);
+  const wrongProtocol = simulateNetworkFlow(project, 'pc', 'web', 'udp/443');
+  assert.equal(wrongProtocol.verdict, 'denied');
+});
+
+test('simulateNetworkFlow : un trunk respecte sa liste de VLAN autorisés', () => {
+  const project = cleanProject();
+  const link = project.links.find((candidate) => candidate.a === 'sw' && candidate.b === 'pc');
+  link.vlanMode = 'trunk';
+  link.vlan = '30';
+  const result = simulateNetworkFlow(project, 'pc', 'int', 'icmp');
+  assert.equal(result.verdict, 'denied');
+  assert.match(result.message, /ne transporte pas le VLAN 10/);
+});
+
+test('audit : signale un Wi-Fi sans protection documentée', () => {
+  const project = cleanProject();
+  project.links[0].media = 'wifi';
+  const finding = auditProject(project).findings.find((item) => item.rule === 'wireless-link-security');
+  assert.ok(finding);
+  assert.equal(finding.severity, 'medium');
+});
+
+test('simulateNetworkFlow : applique les périodes planifiées aux équipements et aux liaisons', () => {
+  const project = presetPme();
+  project.nodes.find((node) => node.id === 'n-db').availability = [
+    { start: '2026-03-10T09:00', end: '2026-03-10T10:00', state: 'down' },
+  ];
+  const duringDowntime = simulateNetworkFlow(project, 'n-pc1', 'n-db', 'icmp', '2026-03-10T09:30');
+  assert.equal(duringDowntime.verdict, 'denied');
+  assert.match(duringDowntime.message, /hors service à la date simulée/);
+
+  const atEnd = simulateNetworkFlow(project, 'n-pc1', 'n-db', 'icmp', '2026-03-10T10:00');
+  assert.equal(atEnd.verdict, 'allowed', 'la fin de plage est exclue');
+
+  const disconnected = cleanProject();
+  disconnected.links.find((link) => link.a === 'sw' && link.b === 'pc').availability = [
+    { start: '2026-03-10T09:00', end: '2026-03-10T10:00', state: 'down' },
+  ];
+  assert.equal(simulateNetworkFlow(disconnected, 'pc', 'web', 'tcp/443', '2026-03-10T09:30').verdict, 'unreachable');
+});
+
+test('validateAvailabilitySchedule rejette les périodes invalides et chevauchées', () => {
+  const project = cleanProject();
+  project.nodes[0].availability = [
+    { start: '2026-03-10T09:00', end: '2026-03-10T10:00', state: 'down' },
+    { start: '2026-03-10T09:30', end: '2026-03-10T11:00', state: 'up' },
+  ];
+  const errors = validateAvailabilitySchedule(project, '2026-03-10T09:45');
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /se chevauchent/);
+  assert.match(validateAvailabilitySchedule(project, '')[0], /Choisissez une date/);
+});
+
+test('simulateNetworkFlow : choisit la route statique au préfixe le plus long', () => {
+  const project = {
+    zones: [],
+    nodes: [
+      n('pc', 'desktop', 0, 0, { ip: '192.0.2.10' }),
+      n('r1', 'router', 150, 0, { ip: '192.0.2.1', routes: [
+        { destination: '0.0.0.0/0', nextHop: '192.0.2.3', metric: 1 },
+        { destination: '10.2.0.0/16', nextHop: '192.0.2.2', metric: 1 },
+        { destination: '10.2.4.0/24', nextHop: '192.0.2.4', metric: 1 },
+      ] }),
+      n('r2', 'router', 300, -100, { ip: '192.0.2.2' }),
+      n('r3', 'router', 300, 0, { ip: '192.0.2.3' }),
+      n('r4', 'router', 300, 100, { ip: '192.0.2.4' }),
+      n('server', 'server', 500, 0, { ip: '10.2.4.10' }),
+    ],
+    links: [
+      l('pc', 'r1'), l('r1', 'r2'), l('r1', 'r3'), l('r1', 'r4'),
+      l('r2', 'server'), l('r3', 'server'), l('r4', 'server'),
+    ],
+  };
+  const res = simulateNetworkFlow(project, 'pc', 'server');
+  assert.equal(res.verdict, 'allowed');
+  assert.deepEqual(res.pathNodes, ['pc', 'r1', 'r4', 'server']);
+});
+
+test('simulateNetworkFlow : bloque une route absente ou un prochain saut non connecté', () => {
+  const project = {
+    zones: [],
+    nodes: [
+      n('pc', 'desktop', 0, 0, { ip: '192.0.2.10' }),
+      n('router', 'router', 150, 0, { ip: '192.0.2.1', routes: [
+        { destination: '10.3.0.0/16', nextHop: '192.0.2.99', metric: 1 },
+      ] }),
+      n('server', 'server', 300, 0, { ip: '10.2.4.10' }),
+    ],
+    links: [l('pc', 'router'), l('router', 'server')],
+  };
+  const noRoute = simulateNetworkFlow(project, 'pc', 'server');
+  assert.equal(noRoute.verdict, 'denied');
+  assert.match(noRoute.message, /aucune route statique/);
+
+  project.nodes.find((node) => node.id === 'router').routes[0].destination = '10.2.0.0/16';
+  const badNextHop = simulateNetworkFlow(project, 'pc', 'server');
+  assert.equal(badNextHop.verdict, 'denied');
+  assert.match(badNextHop.message, /prochain saut 192\.0\.2\.99/);
+});
+
+test('simulateNetworkFlow : pare-feu bloque un service non autorisé', () => {
+  const res = simulateNetworkFlow(presetPme(), 'n-int', 'n-db', 'tcp/445');
+  assert.equal(res.verdict, 'denied');
+  assert.equal(res.blocked.node.id, 'n-fw');
+  assert.match(res.message, /refusé par défaut/);
+});
+
+test('simulateNetworkFlow : les VLAN incompatibles sans équipement L3 sont isolés', () => {
+  const project = {
+    zones: [],
+    nodes: [
+      n('pc', 'desktop', 0, 0, { vlan: '10', ip: '10.0.10.2' }),
+      n('sw', 'switch', 150, 0),
+      n('srv', 'server', 300, 0, { vlan: '20', ip: '10.0.20.2' }),
+    ],
+    links: [l('pc', 'sw'), l('sw', 'srv')],
+  };
+  const res = simulateNetworkFlow(project, 'pc', 'srv', 'icmp');
+  assert.equal(res.verdict, 'denied');
+  assert.match(res.message, /VLAN 10 et VLAN 20 sont isolés/);
+});
+
+test('simulateNetworkFlow : adresse invalide et équipement hors service bloquent le flux', () => {
+  const project = cleanProject();
+  project.nodes.find((node) => node.id === 'pc').ip = '10.0.1.999';
+  assert.match(simulateNetworkFlow(project, 'pc', 'web', 'tcp/443').message, /adresse IP.*invalide/);
+  project.nodes.find((node) => node.id === 'pc').ip = '10.0.1.50';
+  project.nodes.find((node) => node.id === 'sw').status = 'down';
+  assert.equal(simulateNetworkFlow(project, 'pc', 'web', 'tcp/443').verdict, 'unreachable');
+});
+
 test('audit : un schéma sain ne remonte que l’absence de redondance', () => {
   const audit = auditProject(cleanProject());
   assert.equal(audit.counts.critical, 0);
@@ -235,6 +387,15 @@ test('audit : service sensible exposé sans filtrage', () => {
   assert.ok(f);
   assert.equal(f.severity, 'critical');
   assert.match(f.title, /RDP/);
+});
+
+test('audit : les services TCP/UDP configurés alimentent les contrôles d’exposition', () => {
+  const project = cleanProject();
+  project.nodes.find((node) => node.id === 'web').services = 'tcp/3389';
+  project.links = [l('int', 'sw'), l('sw', 'pc'), l('sw', 'web')];
+  const finding = auditProject(project).findings.find((item) => item.rule === 'exposed-service');
+  assert.ok(finding);
+  assert.match(finding.detail, /3389/);
 });
 
 test('audit : service sensible derrière un pare-feu = pas d’alerte', () => {

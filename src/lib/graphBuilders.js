@@ -109,11 +109,11 @@ export function buildVisData(hosts) {
       size: isGw ? 30 : h.openPortCount >= 8 ? 28 : 24,
       title: tooltipFor(h),
       font: {
-        color: '#cbd5e1',
+        color: '#1e293b',
         size: 13,
         face: 'ui-sans-serif, system-ui, sans-serif',
         strokeWidth: 4,
-        strokeColor: '#0b1220',
+        strokeColor: '#f8fbfb',
         multi: 'html',
       },
       margin: 10,

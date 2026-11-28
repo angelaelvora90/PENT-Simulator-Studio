@@ -26,17 +26,27 @@ export const state = {
     dirty: false,
     lastSaved: null,
     placing: null, // type d'équipement en cours de placement
+    linkMedia: 'copper',
     paletteQuery: '',
+    simulation: null,
+    simulationAt: null,
+    simulationMeta: null,
   },
   listeners: new Set(),
 };
+
+function localDateTimeValue() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 
 export function emptyProject() {
   return {
     name: 'Nouvelle architecture',
     company: '',
-    author: '',
+    author: 'NTACE',
     createdAt: new Date().toISOString(),
+    scenario: { environment: 'office', location: '', at: localDateTimeValue() },
     zones: [],
     nodes: [],
     links: [],
@@ -135,6 +145,12 @@ export function makeNode(type, x, y, overrides = {}) {
     model: '',
     notes: '',
     exposedPorts: '',
+    services: '',
+    interfaceName: 'eth0',
+    mac: '',
+    gateway: '',
+    dns: '',
+    availability: [],
   };
   Object.assign(base, meta.defaults || {}, overrides);
   if (type === 'firewall' && !Array.isArray(base.rules)) base.rules = [];
@@ -157,9 +173,14 @@ export function makeLink(a, b, overrides = {}) {
     b,
     media: 'copper',
     speed: '1 Gb/s',
+    vlanMode: 'access',
     vlan: '',
+    mtu: 1500,
+    latencyMs: 1,
+    security: '',
     state: 'up',
     note: '',
+    availability: [],
     ...overrides,
   };
 }
@@ -188,6 +209,45 @@ export function addNode(node) {
   state.project.nodes.push(node);
   select('node', node.id);
   return node;
+}
+
+export function addConnectedNode(node, parentId, linkOptions = {}, zone = null) {
+  const parent = state.project.nodes.find((candidate) => candidate.id === parentId);
+  if (!parent || parent.id === node.id) throw new Error('Choisissez un équipement existant pour raccorder le nouvel équipement.');
+  if (state.project.nodes.some((candidate) => candidate.id === node.id)) throw new Error('Cet identifiant d’équipement existe déjà.');
+  if (zone && !state.project.zones.some((candidate) => candidate.id === zone.id)) throw new Error('Le réseau choisi n’existe plus dans ce projet.');
+  if (zone) {
+    const gap = 18;
+    let position = null;
+    for (let y = zone.y + 16; y + node.h <= zone.y + zone.h - 16 && !position; y += 24) {
+      for (let x = zone.x + 16; x + node.w <= zone.x + zone.w - 16; x += 24) {
+        const centerX = x + node.w / 2;
+        const centerY = y + node.h / 2;
+        const resolvedZone = state.project.zones.reduce((best, candidate) => {
+          if (centerX < candidate.x || centerX > candidate.x + candidate.w
+            || centerY < candidate.y || centerY > candidate.y + candidate.h) return best;
+          return !best || candidate.w * candidate.h < best.w * best.h ? candidate : best;
+        }, null);
+        if (resolvedZone?.id !== zone.id) continue;
+        const overlaps = state.project.nodes.some((existing) =>
+          x < existing.x + (existing.w || 128) + gap
+          && x + node.w + gap > existing.x
+          && y < existing.y + (existing.h || 92) + gap
+          && y + node.h + gap > existing.y,
+        );
+        if (!overlaps) { position = { x: Math.round(x), y: Math.round(y) }; break; }
+      }
+    }
+    if (!position) throw new Error(`Le réseau « ${zone.name} » manque de place. Agrandissez sa zone ou réorganisez ses équipements avant d’en ajouter.`);
+    node.x = position.x;
+    node.y = position.y;
+  }
+  pushHistory('Ajout équipement raccordé');
+  state.project.nodes.push(node);
+  const link = makeLink(parent.id, node.id, linkOptions);
+  state.project.links.push(link);
+  select('node', node.id);
+  return { node, link };
 }
 
 export function addLink(link) {
@@ -263,6 +323,9 @@ export function loadProject(project, { resetHistory = true } = {}) {
   state.selection = { kind: null, id: null };
   if (resetHistory) state.history = { past: [], future: [] };
   state.ui.dirty = false;
+  state.ui.simulation = null;
+  state.ui.simulationAt = null;
+  state.ui.simulationMeta = null;
   emit('project');
 }
 
@@ -270,6 +333,8 @@ export function loadProject(project, { resetHistory = true } = {}) {
 export function normalizeProject(raw) {
   const base = emptyProject();
   const p = { ...base, ...(raw || {}) };
+  p.author = !p.author || p.author === 'BantuCrea Studio' ? base.author : String(p.author);
+  p.scenario = { ...base.scenario, ...(raw?.scenario || {}) };
   p.zones = (p.zones || []).map((z) => ({ ...makeZone(0, 0, 200, 160), ...z }));
   p.nodes = (p.nodes || []).map((n) => {
     const meta = deviceMeta(n.type);
@@ -282,13 +347,38 @@ export function normalizeProject(raw) {
       vlan: '',
       notes: '',
       exposedPorts: '',
+      services: '',
+      interfaceName: 'eth0',
+      mac: '',
+      gateway: '',
+      dns: '',
       ...n,
+      availability: Array.isArray(n.availability) ? n.availability : [],
       rules: n.type === 'firewall' ? (n.rules || []) : undefined,
     };
   });
   const ids = new Set(p.nodes.map((n) => n.id));
   p.links = (p.links || []).filter((l) => ids.has(l.a) && ids.has(l.b) && l.a !== l.b)
-    .map((l) => ({ ...makeLink(l.a, l.b), ...l }));
+    .map((l) => {
+      const link = { ...makeLink(l.a, l.b), ...l };
+      if (link.media === 'trunk' || link.vlan === 'trunk') {
+        link.media = 'copper';
+        link.vlanMode = 'trunk';
+        if (link.vlan === 'trunk') link.vlan = '';
+      } else if (link.media === 'fiber') {
+        link.media = 'fiber-mm';
+      }
+      if (!['copper', 'fiber-mm', 'fiber-sm', 'wifi', 'vpn', 'serial'].includes(link.media)) link.media = 'copper';
+      if (!['access', 'trunk'].includes(link.vlanMode)) link.vlanMode = 'access';
+      if (!Number.isInteger(Number(link.mtu)) || Number(link.mtu) < 576 || Number(link.mtu) > 9216) link.mtu = 1500;
+      if (!Number.isFinite(Number(link.latencyMs)) || Number(link.latencyMs) < 0) link.latencyMs = 1;
+      return {
+        ...link,
+        mtu: Number(link.mtu),
+        latencyMs: Number(link.latencyMs),
+        availability: Array.isArray(link.availability) ? link.availability : [],
+      };
+    });
   return p;
 }
 
@@ -321,4 +411,7 @@ export function loadLocal() {
 
 export function markDirty() {
   state.ui.dirty = true;
+  state.ui.simulation = null;
+  state.ui.simulationAt = null;
+  state.ui.simulationMeta = null;
 }
